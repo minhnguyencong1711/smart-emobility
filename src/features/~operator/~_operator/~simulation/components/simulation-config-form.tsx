@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+
 import { FlaskIcon } from '@/components/icons';
 import {
   Button,
@@ -17,8 +19,7 @@ type SimulationConfigCardProps = {
   travelDelta: number;
   chargingDelta: number;
   parkingDelta: number;
-  fleetDelta: number;
-  disruption: string;
+  disruptionEditor: ReactNode;
   onApplyPreset: (preset: 'peak' | 'storm' | 'metro') => void;
   onScenarioNameChange: (val: string) => void;
   onScenarioTypeChange: (val: SimulationScenarioType) => void;
@@ -27,8 +28,6 @@ type SimulationConfigCardProps = {
   onTravelDeltaChange: (val: number) => void;
   onChargingDeltaChange: (val: number) => void;
   onParkingDeltaChange: (val: number) => void;
-  onFleetDeltaChange: (val: number) => void;
-  onDisruptionChange: (val: string) => void;
 };
 
 export function SimulationConfigForm(props: SimulationConfigCardProps) {
@@ -143,37 +142,9 @@ export function SimulationConfigForm(props: SimulationConfigCardProps) {
             value={props.parkingDelta}
             onChange={props.onParkingDeltaChange}
           />
-          <Slider
-            label="Vehicle Concentration"
-            min={0}
-            max={100}
-            step={5}
-            unit="%"
-            value={props.fleetDelta}
-            onChange={props.onFleetDeltaChange}
-          />
         </div>
-
-        <Select
-          label="Infrastructure Disruption"
-          value={props.disruption}
-          onChange={(e) => props.onDisruptionChange(e.target.value)}
-          options={[
-            {
-              value: 'NONE',
-              label: 'No Disruption (0 Unavailable Charging Points)',
-            },
-            {
-              value: 'TWO_PORTS_OFFLINE',
-              label: '2 DC Fast Charger Ports Offline',
-            },
-            {
-              value: 'FEEDER_DERATE',
-              label: 'Substation Feeder -20% Derating',
-            },
-          ]}
-        />
       </div>
+      {props.disruptionEditor}
     </Card>
   );
 }

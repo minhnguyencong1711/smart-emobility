@@ -1,7 +1,13 @@
 import { RefreshIcon } from '@/components/icons';
 import { Badge, Button, Callout, Card, CardRow, Modal } from '@/components/ui';
-import type { MobilityHub, SystemPolicyConfig } from '@/types';
+import type {
+  MobilityHub,
+  SimulationDisruption,
+  SystemPolicyConfig,
+} from '@/types';
 import { cn } from '@/utils/cn';
+
+import { SimulationDisruptionSummary } from './simulation-disruption-summary';
 
 type SimulationScopePanelProps = {
   hubs: MobilityHub[];
@@ -13,6 +19,8 @@ type SimulationScopePanelProps = {
   chargingDelta: number;
   parkingDelta: number;
   selectedHubIds: string[];
+  disruptions: SimulationDisruption[];
+  hasInvalidDisruptions: boolean;
   staleDataDemo: boolean;
   reviewModalOpen: boolean;
   onToggleHub: (id: string) => void;
@@ -161,7 +169,12 @@ export function SimulationScopePanel(props: SimulationScopePanelProps) {
           </div>
         </div>
 
-        <Button variant="primary" fullWidth onClick={props.onOpenReviewModal}>
+        <Button
+          variant="primary"
+          fullWidth
+          disabled={props.hasInvalidDisruptions}
+          onClick={props.onOpenReviewModal}
+        >
           Review Scenario →
         </Button>
       </Card>
@@ -200,11 +213,19 @@ export function SimulationScopePanel(props: SimulationScopePanelProps) {
               </span>
             </CardRow>
           </div>
-          <div className="flex justify-end gap-2">
+          <SimulationDisruptionSummary
+            disruptions={props.disruptions}
+            hubs={hubs}
+          />
+          <div className="flex flex-wrap justify-end gap-2">
             <Button variant="secondary" onClick={props.onCloseReviewModal}>
               Back to Configuration
             </Button>
-            <Button variant="primary" onClick={props.onLaunchSandbox}>
+            <Button
+              variant="primary"
+              disabled={props.hasInvalidDisruptions}
+              onClick={props.onLaunchSandbox}
+            >
               Run Simulation →
             </Button>
           </div>

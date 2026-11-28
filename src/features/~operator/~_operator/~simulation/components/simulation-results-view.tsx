@@ -17,6 +17,8 @@ import {
 } from '@/components/ui';
 import type { MobilityHub, SimulationScenario } from '@/types';
 
+import { SimulationDisruptionSummary } from './simulation-disruption-summary';
+
 type HubImpactRow = {
   hubName: string;
   unservedTrips: string;
@@ -122,6 +124,13 @@ export function SimulationResultsView({
         {sim.selectedHubIds.length} Selected Hubs · 25 Oct 2026, 08:00 ICT ·
         Horizon: {sim.durationHours} hours · Step: {sim.timeStepMins} minutes
       </div>
+
+      {sim.disruptions && sim.disruptions.length > 0 && (
+        <SimulationDisruptionSummary
+          disruptions={sim.disruptions}
+          hubs={hubs}
+        />
+      )}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
@@ -247,7 +256,7 @@ export function SimulationResultsView({
           />
 
           <div className="flex justify-end gap-2">
-            <Link to="/operator/simulation">
+            <Link to="/operator/simulation" search={{ edit: sim.id }}>
               <Button variant="secondary" size="sm">
                 Edit Scenario
               </Button>
