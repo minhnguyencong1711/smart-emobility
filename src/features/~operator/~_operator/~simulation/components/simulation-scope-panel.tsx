@@ -4,8 +4,11 @@ import type {
   MobilityHub,
   SimulationDisruption,
   SystemPolicyConfig,
+  VehicleConcentration,
 } from '@/types';
 import { cn } from '@/utils/cn';
+
+import { FOLLOW_UP_MINUTES, type SimulationWindow } from '../simulation-window';
 
 import { SimulationDisruptionSummary } from './simulation-disruption-summary';
 
@@ -13,8 +16,10 @@ type SimulationScopePanelProps = {
   hubs: MobilityHub[];
   policyConfig: SystemPolicyConfig;
   scenarioName: string;
-  durationHours: string;
-  timeStepMins: string;
+  simulationWindow: SimulationWindow | null;
+  demandHubs: MobilityHub[];
+  concentration?: VehicleConcentration;
+  invalidConcentration: boolean;
   travelDelta: number;
   chargingDelta: number;
   parkingDelta: number;
@@ -36,8 +41,7 @@ export function SimulationScopePanel(props: SimulationScopePanelProps) {
     hubs,
     policyConfig,
     scenarioName,
-    durationHours,
-    timeStepMins,
+    simulationWindow,
     travelDelta,
     chargingDelta,
     parkingDelta,
@@ -172,7 +176,12 @@ export function SimulationScopePanel(props: SimulationScopePanelProps) {
         <Button
           variant="primary"
           fullWidth
-          disabled={props.hasInvalidDisruptions}
+          disabled={
+            !simulationWindow ||
+            props.demandHubs.length === 0 ||
+            props.hasInvalidDisruptions ||
+            props.invalidConcentration
+          }
           onClick={props.onOpenReviewModal}
         >
           Review Scenario →
@@ -201,8 +210,28 @@ export function SimulationScopePanel(props: SimulationScopePanelProps) {
             <CardRow>
               <span className="text-caption text-ink-2">Selected Hubs</span>
               <span className="font-mono text-body-sm font-semibold text-ink">
-                {selectedHubIds.length} Selected Hubs · {durationHours}h (
-                {timeStepMins}m step)
+                {selectedHubIds.length} Selected Hubs
+              </span>
+            </CardRow>
+            <CardRow>
+              <span className="text-caption text-ink-2">
+                Demand Surge Window
+              </span>
+              <span className="text-right text-caption font-semibold text-ink">
+                {simulationWindow?.demandLabel} ICT
+              </span>
+            </CardRow>
+            <CardRow>
+              <span className="text-caption text-ink-2">Simulation Window</span>
+              <span className="text-right text-caption font-semibold text-ink">
+                {simulationWindow?.horizonLabel} ICT · {FOLLOW_UP_MINUTES / 60}h
+                follow-up
+              </span>
+            </CardRow>
+            <CardRow>
+              <span className="text-caption text-ink-2">Demand Applies To</span>
+              <span className="text-right text-caption font-semibold text-ink">
+                {props.demandHubs.map(({ shortName }) => shortName).join(', ')}
               </span>
             </CardRow>
             <CardRow>
@@ -212,6 +241,18 @@ export function SimulationScopePanel(props: SimulationScopePanelProps) {
                 {parkingDelta}% Park
               </span>
             </CardRow>
+            {props.concentration && (
+              <CardRow>
+                <span className="text-caption text-ink-2">Return hotspot</span>
+                <span className="text-right text-caption font-semibold text-ink">
+                  {
+                    hubs.find(({ id }) => id === props.concentration?.hubId)
+                      ?.shortName
+                  }{' '}
+                  · {props.concentration.returnSharePct}% of other hubs’ returns
+                </span>
+              </CardRow>
+            )}
           </div>
           <SimulationDisruptionSummary
             disruptions={props.disruptions}
@@ -223,7 +264,12 @@ export function SimulationScopePanel(props: SimulationScopePanelProps) {
             </Button>
             <Button
               variant="primary"
-              disabled={props.hasInvalidDisruptions}
+              disabled={
+                !simulationWindow ||
+                props.demandHubs.length === 0 ||
+                props.hasInvalidDisruptions ||
+                props.invalidConcentration
+              }
               onClick={props.onLaunchSandbox}
             >
               Run Simulation →

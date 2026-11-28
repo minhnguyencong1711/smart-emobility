@@ -105,9 +105,9 @@ Run `yarn dev --port 3000`, open `http://localhost:3000`, and test these 6 end-t
 3. Sign out and log in as Field Crew (`crew@vnuhcm.edu.vn` / `crew123`) → lands on **Work Ticket Tracking** (`ORD-6767`) → test Scanned Vehicle List pagination (`1–5 of 10`), click **Scan All EV to Close Ticket** → **Close Work Ticket**.
 
 ### Flow 6 — What-if Simulation to Operational Dispatch
-1. Log in as Operator (`operator@hcmut.edu.vn`) → open `/operator/simulation` → apply preset (`Monday Morning Peak`), adjust deltas, review scenario, and click **Run Simulation →** (`/operator/simulation/$id`).
-2. Wait for progress to reach `100%` → inspect bottleneck heatmap & Hub Impact table → click **View Recommendations** → approve a Scheduling or Redistribution recommendation (**Dispatch to Operations →**).
-3. Navigate back to `/operator/redistribution` or `/operator/smart-charging` DLB log to verify the newly dispatched operational record appears live.
+1. Log in as Operator (`operator@hcmut.edu.vn`) → open `/operator/simulation` → apply preset (`Monday Morning Peak`), set the demand surge window in ICT, select where demand changes apply, and adjust deltas, review the simulation window (including two hours of follow-up), and click **Run Simulation →** (`/operator/simulation/$id`).
+2. Inspect the sample shortage windows and baseline-versus-scenario counts by hub. Open **View Recommendations** and choose **Review in Smart Charging** or **Review in Fleet Redistribution**.
+3. Check the proposal against the current operational state in Module 4 and confirm there if appropriate.
 
 ---
 

@@ -5,6 +5,7 @@ import {
   backendApi,
   buildRedistributionOrder,
   getStoredAccessToken,
+  getDispatchableVehicleCount,
   isTerminalRedistributionStatus,
 } from '@/services';
 import type { RedistributionOrder } from '@/types';
@@ -141,11 +142,31 @@ export const createOperationsSlice: MobilitySliceCreator<OperationsSlice> = (
         error: 'Source and Destination Hubs must be different.',
       };
     }
+    if (!Number.isInteger(vehicleCount) || vehicleCount < 1) {
+      return { ok: false, error: 'Enter a positive whole number of vehicles.' };
+    }
+    const sourceHub = state.hubs.find((hub) => hub.id === sourceHubId);
+    if (!sourceHub) return { ok: false, error: 'Source hub not found.' };
+    const available = getDispatchableVehicleCount(
+      sourceHub,
+      state.redistributionOrders,
+    );
+    if (vehicleCount > available) {
+      return {
+        ok: false,
+        error: `${sourceHub.shortName} has ${available} ready vehicles available for a new order.`,
+      };
+    }
     const destHub = state.hubs.find((h) => h.id === destinationHubId);
     if (!destHub) {
       return { ok: false, error: 'Destination hub not found.' };
     }
-    const freeBays = destHub.coreBaysTotal - destHub.coreBaysOccupied;
+    const freeBays = Math.max(
+      0,
+      destHub.coreBaysTotal -
+        destHub.coreBaysOccupied -
+        destHub.reservedInboundBays,
+    );
     if (vehicleCount > freeBays) {
       return {
         ok: false,

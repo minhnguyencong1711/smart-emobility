@@ -15,9 +15,9 @@ export {
   applyIncidentIsolation,
   applyRedistributionHubTransfers,
   applyRedistributionOrdersToHubs,
-  applySimulationAdvisoryApproval,
   buildRedistributionOrder,
   isTerminalRedistributionStatus,
+  getDispatchableVehicleCount,
 } from './operations.service';
 export {
   buildActiveTripFromHold,

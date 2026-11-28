@@ -4,6 +4,8 @@ import { Button, Callout, Card, ProgressBar } from '@/components/ui';
 import type { SimulationScenario } from '@/types';
 import { cn } from '@/utils/cn';
 
+import { getSimulationWindow } from '../simulation-window';
+
 const PROGRESS_STEPS = [
   { label: 'Extract Read-only Snapshot', threshold: 20 },
   { label: 'Initialize Isolated Sandbox', threshold: 40 },
@@ -21,6 +23,7 @@ export function SimulationProgressView({
   progressPct: number;
   onViewResults: () => void;
 }) {
+  const window = getSimulationWindow(sim.demandStartTime, sim.demandEndTime);
   return (
     <Card padding="lg" className="mx-auto max-w-2xl space-y-5">
       <div className="flex items-start justify-between gap-2">
@@ -32,8 +35,14 @@ export function SimulationProgressView({
             Analysing scenario: {sim.name}
           </h2>
           <p className="text-caption text-ink-3">
-            {sim.durationHours} hours · {sim.selectedHubIds.length} Hubs
+            {sim.selectedHubIds.length} Hubs
+            {window && <> · Simulation {window.horizonLabel} ICT</>}
           </p>
+          {window && (
+            <p className="text-caption text-ink-3">
+              Demand surge {window.demandLabel} ICT
+            </p>
+          )}
         </div>
         <span className="font-mono text-heading font-extrabold text-primary-700">
           {progressPct}%

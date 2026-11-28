@@ -1,6 +1,7 @@
 import type {
   MobilityHub,
   SimulationDisruption,
+  SimulationDisruptionImpact,
   SimulationDisruptionType,
 } from '@/types';
 
@@ -71,4 +72,22 @@ export function validateDisruptions(
     usedTypes.add(scopeKey);
   }
   return errors;
+}
+
+export function calculateDisruptionImpacts(
+  disruptions: SimulationDisruption[],
+  hubs: MobilityHub[],
+): SimulationDisruptionImpact[] {
+  return disruptions.flatMap(({ hubId, type, amount }) => {
+    const hub = hubs.find(({ id }) => id === hubId);
+    if (!hub) return [];
+    const isPowerReduction = type === 'POWER_CAPACITY_REDUCTION';
+    const baseline = isPowerReduction
+      ? hub.gridMaxKw
+      : disruptionSettings[type].limit(hub);
+    const scenario = isPowerReduction
+      ? (baseline * (100 - amount)) / 100
+      : baseline - amount;
+    return [{ hubId, type, baseline, scenario }];
+  });
 }

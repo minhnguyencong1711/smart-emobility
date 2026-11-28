@@ -24,6 +24,7 @@ export function DispatchSpatialPanel({
   assignedCrew,
   destHub,
   destFreeBays,
+  sourceReady,
   onSourceHubChange,
   onDestinationHubChange,
   onVehicleCountChange,
@@ -40,6 +41,7 @@ export function DispatchSpatialPanel({
   assignedCrew: string;
   destHub: MobilityHub;
   destFreeBays: number;
+  sourceReady: number;
   onSourceHubChange: (id: string) => void;
   onDestinationHubChange: (id: string) => void;
   onVehicleCountChange: (count: number) => void;
@@ -82,13 +84,13 @@ export function DispatchSpatialPanel({
           onChange={(e) => onDestinationHubChange(e.target.value)}
           options={hubs.map((h) => ({
             value: h.id,
-            label: `${h.name} (${h.coreBaysTotal - h.coreBaysOccupied} free bays)`,
+            label: `${h.name} (${Math.max(0, h.coreBaysTotal - h.coreBaysOccupied - h.reservedInboundBays)} free bays)`,
           }))}
         />
 
         <Slider
           label="Number of EV"
-          min={2}
+          min={1}
           max={15}
           step={1}
           unit=" EVs"
@@ -109,6 +111,9 @@ export function DispatchSpatialPanel({
           ]}
         />
 
+        <p className="text-caption text-ink-2">
+          {sourceReady} ready vehicles available for dispatch at the source hub.
+        </p>
         <Callout
           tone={vehicleCount <= destFreeBays ? 'info' : 'danger'}
           title={`Destination Bay Reservation Check: ${destFreeBays} bays free`}
@@ -118,7 +123,11 @@ export function DispatchSpatialPanel({
         <Button
           variant="primary"
           fullWidth
-          disabled={vehicleCount > destFreeBays}
+          disabled={
+            vehicleCount > destFreeBays ||
+            vehicleCount > sourceReady ||
+            sourceHubId === destinationHubId
+          }
           onClick={onDispatch}
         >
           Approve and Dispatch
