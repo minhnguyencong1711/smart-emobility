@@ -75,7 +75,7 @@ export function SimulationProgressView({
       />
 
       <div className="flex justify-between">
-        <Link to="/operator/simulation">
+        <Link to="/operator/simulation" search={{ edit: sim.id }}>
           <Button variant="secondary">Back to Configuration</Button>
         </Link>
         <Button variant="primary" onClick={onViewResults}>

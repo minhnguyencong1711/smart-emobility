@@ -3,38 +3,75 @@ import { useState } from 'react';
 
 import { PageHeader } from '@/components/ui';
 import { useMobilityStore, useToastStore } from '@/stores';
-import type { SimulationScenarioType } from '@/types';
+import type { SimulationScenario, SimulationScenarioType } from '@/types';
 
 import { SimulationConfigForm } from './components/simulation-config-form';
+import { SimulationDisruptionEditor } from './components/simulation-disruption-editor';
 import { SimulationScopePanel } from './components/simulation-scope-panel';
 import { SimulationStepBar } from './components/simulation-step-bar';
+import { validateDisruptions, type DisruptionDraft } from './disruption-config';
 
 export const Route = createFileRoute('/operator/_operator/simulation/')({
-  component: SimulationConfigPage,
+  validateSearch: (search: Record<string, unknown>): { edit?: string } =>
+    typeof search.edit === 'string' ? { edit: search.edit } : {},
+  component: SimulationConfigRoute,
 });
 
-function SimulationConfigPage() {
+function SimulationConfigRoute() {
+  const { edit } = Route.useSearch();
+  const previous = useMobilityStore((state) =>
+    state.simulations.find((scenario) => scenario.id === edit),
+  );
+  return <SimulationConfigPage key={edit} previous={previous} />;
+}
+
+function SimulationConfigPage({ previous }: { previous?: SimulationScenario }) {
   const navigate = useNavigate();
   const { hubs, policyConfig, createSimulationScenario } = useMobilityStore();
   const pushToast = useToastStore((s) => s.pushToast);
 
-  const [scenarioName, setScenarioName] = useState('Monday Morning Peak');
-  const [scenarioType, setScenarioType] =
-    useState<SimulationScenarioType>('DEMAND_SURGE');
-  const [durationHours, setDurationHours] = useState('24');
-  const [timeStepMins, setTimeStepMins] = useState('15');
-  const [travelDelta, setTravelDelta] = useState(80);
-  const [chargingDelta, setChargingDelta] = useState(40);
-  const [parkingDelta, setParkingDelta] = useState(30);
-  const [fleetDelta, setFleetDelta] = useState(20);
-  const [disruption, setDisruption] = useState('NONE');
-  const [selectedHubIds, setSelectedHubIds] = useState<string[]>([
-    'hub-suoi-tien',
-    'hub-dorm-a',
-    'hub-dorm-b',
-  ]);
+  const [scenarioName, setScenarioName] = useState(
+    previous?.name ?? 'Monday Morning Peak',
+  );
+  const [scenarioType, setScenarioType] = useState<SimulationScenarioType>(
+    previous?.type ?? 'DEMAND_SURGE',
+  );
+  const [durationHours, setDurationHours] = useState(
+    String(previous?.durationHours ?? 24),
+  );
+  const [timeStepMins, setTimeStepMins] = useState(
+    String(previous?.timeStepMins ?? 15),
+  );
+  const [travelDelta, setTravelDelta] = useState(
+    Math.round(((previous?.demandMultiplier ?? 1.8) - 1) * 100),
+  );
+  const [chargingDelta, setChargingDelta] = useState(
+    previous?.chargingDelta ?? 40,
+  );
+  const [parkingDelta, setParkingDelta] = useState(
+    previous?.parkingDelta ?? 30,
+  );
+  const [disruptionDrafts, setDisruptionDrafts] = useState<DisruptionDraft[]>(
+    () =>
+      (previous?.disruptions ?? []).map((item, index) => ({
+        ...item,
+        id: `saved-${index}`,
+        amount: String(item.amount),
+      })),
+  );
+  const [selectedHubIds, setSelectedHubIds] = useState<string[]>(
+    previous?.selectedHubIds ?? ['hub-suoi-tien', 'hub-dorm-a', 'hub-dorm-b'],
+  );
   const [staleDataDemo, setStaleDataDemo] = useState(false);
   const [reviewModalOpen, setReviewModalOpen] = useState(false);
+
+  const scopedHubs = hubs.filter((hub) => selectedHubIds.includes(hub.id));
+  const disruptionErrors = validateDisruptions(disruptionDrafts, scopedHubs);
+  const disruptions = disruptionDrafts.map(({ hubId, type, amount }) => ({
+    hubId,
+    type,
+    amount: Number(amount),
+  }));
 
   function toggleHub(id: string) {
     setSelectedHubIds((prev) =>
@@ -49,25 +86,40 @@ function SimulationConfigPage() {
       setTravelDelta(80);
       setChargingDelta(40);
       setParkingDelta(30);
-      setDisruption('NONE');
+      setDisruptionDrafts([]);
     } else if (preset === 'storm') {
       setScenarioName('Storms / Flooding');
       setScenarioType('CHARGER_FAILURE');
       setTravelDelta(25);
       setChargingDelta(60);
       setParkingDelta(50);
-      setDisruption('TWO_PORTS_OFFLINE');
+      const hub = scopedHubs.find(
+        ({ chargerPortsActive }) => chargerPortsActive > 0,
+      );
+      setDisruptionDrafts(
+        hub
+          ? [
+              {
+                id: 'storm-preset',
+                hubId: hub.id,
+                type: 'CHARGING_PORTS_OFFLINE',
+                amount: String(Math.min(2, hub.chargerPortsActive)),
+              },
+            ]
+          : [],
+      );
     } else {
       setScenarioName('Metro Station Event');
       setScenarioType('PARKING_OVERLOAD');
       setTravelDelta(95);
       setChargingDelta(55);
       setParkingDelta(85);
-      setDisruption('NONE');
+      setDisruptionDrafts([]);
     }
   }
 
   function handleLaunchSandbox() {
+    if (disruptionErrors.size > 0) return;
     if (selectedHubIds.length === 0) {
       pushToast({
         tone: 'warn',
@@ -83,6 +135,9 @@ function SimulationConfigPage() {
       name: scenarioName,
       type: scenarioType,
       selectedHubIds,
+      chargingDelta,
+      parkingDelta,
+      disruptions,
       demandMultiplier: +(1 + travelDelta / 100).toFixed(2),
       durationHours: Number(durationHours),
       timeStepMins: Number(timeStepMins),
@@ -136,8 +191,6 @@ function SimulationConfigPage() {
             travelDelta={travelDelta}
             chargingDelta={chargingDelta}
             parkingDelta={parkingDelta}
-            fleetDelta={fleetDelta}
-            disruption={disruption}
             onApplyPreset={applyPreset}
             onScenarioNameChange={setScenarioName}
             onScenarioTypeChange={setScenarioType}
@@ -146,8 +199,14 @@ function SimulationConfigPage() {
             onTravelDeltaChange={setTravelDelta}
             onChargingDeltaChange={setChargingDelta}
             onParkingDeltaChange={setParkingDelta}
-            onFleetDeltaChange={setFleetDelta}
-            onDisruptionChange={setDisruption}
+            disruptionEditor={
+              <SimulationDisruptionEditor
+                hubs={scopedHubs}
+                drafts={disruptionDrafts}
+                errors={disruptionErrors}
+                onChange={setDisruptionDrafts}
+              />
+            }
           />
           <SimulationScopePanel
             hubs={hubs}
@@ -159,6 +218,8 @@ function SimulationConfigPage() {
             chargingDelta={chargingDelta}
             parkingDelta={parkingDelta}
             selectedHubIds={selectedHubIds}
+            disruptions={disruptions}
+            hasInvalidDisruptions={disruptionErrors.size > 0}
             staleDataDemo={staleDataDemo}
             reviewModalOpen={reviewModalOpen}
             onToggleHub={toggleHub}

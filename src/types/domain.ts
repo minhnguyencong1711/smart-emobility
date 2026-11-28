@@ -174,12 +174,28 @@ export type SimulationRecommendation = {
   approvedToM4: boolean;
 };
 
+export type SimulationDisruptionType =
+  | 'VEHICLES_UNAVAILABLE'
+  | 'CORE_BAYS_UNAVAILABLE'
+  | 'BUFFER_BAYS_UNAVAILABLE'
+  | 'CHARGING_PORTS_OFFLINE'
+  | 'POWER_CAPACITY_REDUCTION';
+
+export type SimulationDisruption = {
+  hubId: string;
+  type: SimulationDisruptionType;
+  amount: number;
+};
+
 export type SimulationScenario = {
   id: string;
   name: string;
   type: SimulationScenarioType;
   selectedHubIds: string[];
   demandMultiplier: number;
+  chargingDelta?: number;
+  parkingDelta?: number;
+  disruptions?: SimulationDisruption[];
   durationHours: number;
   timeStepMins: number;
   status: SimulationStatus;

@@ -95,7 +95,7 @@ function SimulationResultPage() {
         ]}
         actions={
           <div className="flex flex-wrap gap-2">
-            <Link to="/operator/simulation">
+            <Link to="/operator/simulation" search={{ edit: sim.id }}>
               <Button size="sm" variant="secondary">
                 Edit Scenario
               </Button>
