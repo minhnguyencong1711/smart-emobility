@@ -17,6 +17,7 @@ import {
   StatusPill,
 } from '@/components/ui';
 import type { ActiveParkingAndCharging } from '@/types';
+import { resolveBayMapLayout } from '@/utils/parking-bay-map';
 import { buildExitQrPayload } from '@/utils/qr-payload';
 
 export function PreExitOptionsView({
@@ -120,6 +121,9 @@ export function CompletedExitReceiptView({
   parkingFeeVnd: number;
   totalVnd: number;
 }) {
+  const layout = resolveBayMapLayout(bayShort, 5);
+  const originX = 75 + layout.targetColIdx * 84 + 34;
+
   return (
     <div className="grid gap-5 xl:grid-cols-12">
       <Card padding="md" className="space-y-4 xl:col-span-6">
@@ -219,16 +223,16 @@ export function CompletedExitReceiptView({
               strokeWidth="2"
               strokeDasharray="8 6"
             />
-            {['A01', 'A02', 'A03', 'A04', 'A05'].map((bay, idx) => {
+            {layout.topBays.map((bay, idx) => {
               const bx = 75 + idx * 84;
-              const isOrigin = idx === 1;
+              const isOrigin = bay === layout.normalizedBay;
               return (
                 <g key={bay}>
                   <rect
                     x={bx}
-                    y="32"
+                    y="28"
                     width="68"
-                    height="80"
+                    height="76"
                     rx="6"
                     fill={isOrigin ? '#E0F2FE' : '#FFFFFF'}
                     stroke={isOrigin ? '#1488D8' : '#94A3B8'}
@@ -236,14 +240,43 @@ export function CompletedExitReceiptView({
                   />
                   <text
                     x={bx + 34}
-                    y="76"
+                    y="70"
                     textAnchor="middle"
                     fill={isOrigin ? '#0D6DB5' : '#475569'}
                     fontSize="13"
                     fontWeight="700"
                     fontFamily="IBM Plex Mono, monospace"
                   >
-                    {isOrigin ? bayShort : bay}
+                    {bay}
+                  </text>
+                </g>
+              );
+            })}
+            {layout.bottomBays.map((bay, idx) => {
+              const bx = 75 + idx * 84;
+              const isOrigin = bay === layout.normalizedBay;
+              return (
+                <g key={bay}>
+                  <rect
+                    x={bx}
+                    y="186"
+                    width="68"
+                    height="76"
+                    rx="6"
+                    fill={isOrigin ? '#E0F2FE' : '#F1F5F9'}
+                    stroke={isOrigin ? '#1488D8' : '#CBD5E1'}
+                    strokeWidth={isOrigin ? '2.5' : '1.5'}
+                  />
+                  <text
+                    x={bx + 34}
+                    y="229"
+                    textAnchor="middle"
+                    fill={isOrigin ? '#0D6DB5' : '#64748B'}
+                    fontSize="13"
+                    fontWeight="700"
+                    fontFamily="IBM Plex Mono, monospace"
+                  >
+                    {bay}
                   </text>
                 </g>
               );
@@ -276,7 +309,11 @@ export function CompletedExitReceiptView({
               GATE 02
             </text>
             <path
-              d="M 193 114 L 193 145 L 498 145"
+              d={
+                layout.targetSide === 'top'
+                  ? `M ${originX} 106 L ${originX} 145 L 498 145`
+                  : `M ${originX} 184 L ${originX} 145 L 498 145`
+              }
               fill="none"
               stroke="#1488D8"
               strokeWidth="5"
