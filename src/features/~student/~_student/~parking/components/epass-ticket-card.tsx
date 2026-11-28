@@ -13,6 +13,7 @@ import {
   StatusPill,
 } from '@/components/ui';
 import type { ActiveParkingAndCharging, MobilityHub } from '@/types';
+import { resolveBayMapLayout } from '@/utils/parking-bay-map';
 import { buildEPassQrPayload } from '@/utils/qr-payload';
 
 export function EPassTicketView({
@@ -30,6 +31,9 @@ export function EPassTicketView({
   onBookCharging: () => void;
   onOpenCancel: () => void;
 }) {
+  const layout = resolveBayMapLayout(bayShort, 6);
+  const targetX = 95 + layout.targetColIdx * 82 + 34;
+
   return (
     <div className="grid gap-5 xl:grid-cols-12">
       <Card padding="md" className="space-y-4 xl:col-span-5">
@@ -172,14 +176,10 @@ export function EPassTicketView({
               strokeWidth="2"
               strokeDasharray="8 6"
             />
-            {['A01', 'A02', 'A03', 'A04', 'A05', 'A06'].map((bay, idx) => {
+            {layout.topBays.map((bay) => {
+              const idx = layout.topBays.indexOf(bay);
               const bx = 95 + idx * 82;
-              const isTarget =
-                bay === bayShort ||
-                (idx === 1 &&
-                  !['A01', 'A02', 'A03', 'A04', 'A05', 'A06'].includes(
-                    bayShort,
-                  ));
+              const isTarget = bay === layout.normalizedBay;
               return (
                 <g key={bay}>
                   <rect
@@ -201,22 +201,25 @@ export function EPassTicketView({
                     fontWeight="700"
                     fontFamily="IBM Plex Mono, monospace"
                   >
-                    {isTarget ? bayShort : bay}
+                    {bay}
                   </text>
                   <text
                     x={bx + 34}
                     y="98"
                     textAnchor="middle"
-                    fill="#64748B"
+                    fill={isTarget ? '#047857' : '#64748B'}
                     fontSize="9.5"
+                    fontWeight={isTarget ? '700' : '400'}
                   >
                     {isTarget ? 'YOUR BAY' : 'EV CHARGER'}
                   </text>
                 </g>
               );
             })}
-            {['B01', 'B02', 'B03', 'B04', 'B05', 'B06'].map((bay, idx) => {
+            {layout.bottomBays.map((bay) => {
+              const idx = layout.bottomBays.indexOf(bay);
               const bx = 95 + idx * 82;
+              const isTarget = bay === layout.normalizedBay;
               return (
                 <g key={bay}>
                   <rect
@@ -225,20 +228,30 @@ export function EPassTicketView({
                     width="68"
                     height="84"
                     rx="6"
-                    fill="#F1F5F9"
-                    stroke="#CBD5E1"
-                    strokeWidth="1.5"
+                    fill={isTarget ? '#D1FAE5' : '#F1F5F9'}
+                    stroke={isTarget ? '#10B981' : '#CBD5E1'}
+                    strokeWidth={isTarget ? '2.5' : '1.5'}
                   />
                   <text
                     x={bx + 34}
-                    y="238"
+                    y="236"
                     textAnchor="middle"
-                    fill="#64748B"
-                    fontSize="12"
+                    fill={isTarget ? '#047857' : '#64748B'}
+                    fontSize="13"
                     fontWeight="700"
                     fontFamily="IBM Plex Mono, monospace"
                   >
                     {bay}
+                  </text>
+                  <text
+                    x={bx + 34}
+                    y="256"
+                    textAnchor="middle"
+                    fill={isTarget ? '#047857' : '#94A3B8'}
+                    fontSize="9.5"
+                    fontWeight={isTarget ? '700' : '400'}
+                  >
+                    {isTarget ? 'YOUR BAY' : 'PARKING'}
                   </text>
                 </g>
               );
@@ -264,14 +277,25 @@ export function EPassTicketView({
               GATE 01
             </text>
             <path
-              d="M 84 155 L 211 155 L 211 124"
+              d={
+                layout.targetSide === 'top'
+                  ? `M 84 155 L ${targetX} 155 L ${targetX} 124`
+                  : `M 84 155 L ${targetX} 155 L ${targetX} 186`
+              }
               fill="none"
               stroke="#10B981"
               strokeWidth="5"
               strokeLinecap="round"
               strokeLinejoin="round"
             />
-            <polygon points="211,114 203,128 219,128" fill="#10B981" />
+            <polygon
+              points={
+                layout.targetSide === 'top'
+                  ? `${targetX},114 ${targetX - 8},128 ${targetX + 8},128`
+                  : `${targetX},196 ${targetX - 8},182 ${targetX + 8},182`
+              }
+              fill="#10B981"
+            />
           </svg>
         </div>
 
