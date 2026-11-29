@@ -168,11 +168,17 @@ export type RedistributionOrder = {
 export type SimulationRecommendation = {
   id: string;
   title: string;
-  targetType: 'SCHEDULING' | 'REDISTRIBUTION';
   summary: string;
-  expectedWaitReductionPct: number;
-  approvedToM4: boolean;
-};
+  expectedWaitReductionPct?: number;
+} & (
+  | {
+      targetType: 'REDISTRIBUTION';
+      sourceHubId: string;
+      destinationHubId: string;
+      vehicleCount: number;
+    }
+  | { targetType: 'SCHEDULING'; hubId: string; proposedWindow: string }
+);
 
 export type SimulationDisruptionType =
   | 'VEHICLES_UNAVAILABLE'
@@ -187,15 +193,45 @@ export type SimulationDisruption = {
   amount: number;
 };
 
+export type SimulationDisruptionImpact = {
+  hubId: string;
+  type: SimulationDisruptionType;
+  baseline: number;
+  scenario: number;
+};
+
+export type VehicleConcentration = {
+  hubId: string;
+  returnSharePct: number;
+};
+
+type VehicleConcentrationState = {
+  returnAttempts: number;
+  unparkedReturns: number;
+  ready: number;
+  freeBays: number;
+  unservedRentals: number;
+};
+
 export type SimulationScenario = {
   id: string;
   name: string;
   type: SimulationScenarioType;
   selectedHubIds: string[];
+  demandHubIds?: string[];
+  vehicleConcentration?: VehicleConcentration;
+  vehicleConcentrationResults?: {
+    hubId: string;
+    baseline: VehicleConcentrationState;
+    scenario: VehicleConcentrationState;
+  }[];
   demandMultiplier: number;
+  demandStartTime: string;
+  demandEndTime: string;
   chargingDelta?: number;
   parkingDelta?: number;
   disruptions?: SimulationDisruption[];
+  disruptionImpacts?: SimulationDisruptionImpact[];
   durationHours: number;
   timeStepMins: number;
   status: SimulationStatus;

@@ -1,11 +1,19 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { useMemo, useState } from 'react';
 
-import { PageHeader, SearchBar, Tabs } from '@/components/ui';
-import { isTerminalRedistributionStatus } from '@/services';
+import { Callout, PageHeader, SearchBar, Tabs } from '@/components/ui';
+import {
+  getDispatchableVehicleCount,
+  isTerminalRedistributionStatus,
+} from '@/services';
 import { useAuthStore, useMobilityStore, useToastStore } from '@/stores';
-import type { RedistributionOrder } from '@/types';
+import type { RedistributionOrder, SimulationRecommendation } from '@/types';
 import { parseVehicleQrCode } from '@/utils/qr-payload';
+
+import {
+  getStoredSimulationReview,
+  readSimulationReviewSearch,
+} from '../simulation-review';
 
 import { DispatchSpatialPanel } from './components/dispatch-spatial-panel';
 import {
@@ -14,12 +22,45 @@ import {
 } from './components/work-ticket-panel';
 
 export const Route = createFileRoute('/operator/_operator/redistribution/')({
-  component: RedistributionPage,
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...readSimulationReviewSearch(search),
+    ...(search.view === 'home' ? { view: 'home' as const } : {}),
+  }),
+  component: RedistributionRoute,
 });
 
 const DEFAULT_VERIFIED_EVS = ['XMD-123', 'XMD-124', 'XMD-128', 'XMD-129'];
 
-function RedistributionPage() {
+function RedistributionRoute() {
+  const { simulationId, recommendationId } = Route.useSearch();
+  const inMemoryRecommendation = useMobilityStore((state) =>
+    state.simulations
+      .find((sim) => sim.id === simulationId)
+      ?.recommendations.find((item) => item.id === recommendationId),
+  );
+  const recommendation =
+    inMemoryRecommendation ??
+    getStoredSimulationReview({ simulationId, recommendationId });
+  return (
+    <RedistributionPage
+      key={JSON.stringify([simulationId, recommendationId])}
+      proposal={
+        recommendation?.targetType === 'REDISTRIBUTION'
+          ? recommendation
+          : undefined
+      }
+    />
+  );
+}
+
+function RedistributionPage({
+  proposal,
+}: {
+  proposal?: Extract<
+    SimulationRecommendation,
+    { targetType: 'REDISTRIBUTION' }
+  >;
+}) {
   const user = useAuthStore((s) => s.user);
   const {
     hubs,
@@ -34,9 +75,15 @@ function RedistributionPage() {
     isFieldCrew ? 'ticket' : 'dispatch',
   );
   const [searchQuery, setSearchQuery] = useState('');
-  const [sourceHubId, setSourceHubId] = useState('hub-dorm-b');
-  const [destinationHubId, setDestinationHubId] = useState('hub-suoi-tien');
-  const [vehicleCount, setVehicleCount] = useState(10);
+  const [sourceHubId, setSourceHubId] = useState(
+    proposal?.sourceHubId ?? 'hub-dorm-b',
+  );
+  const [destinationHubId, setDestinationHubId] = useState(
+    proposal?.destinationHubId ?? 'hub-suoi-tien',
+  );
+  const [vehicleCount, setVehicleCount] = useState(
+    proposal?.vehicleCount ?? 10,
+  );
   const [assignedCrew, setAssignedCrew] = useState('Đinh Phạm Ngọc Phước');
 
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
@@ -101,10 +148,16 @@ function RedistributionPage() {
     }));
   }
 
+  const sourceHub = hubs.find((hub) => hub.id === sourceHubId);
+  const sourceReady = sourceHub
+    ? getDispatchableVehicleCount(sourceHub, redistributionOrders)
+    : 0;
   const destHub = hubs.find((h) => h.id === destinationHubId) ?? hubs[0];
   const destFreeBays = Math.max(
     0,
-    destHub.coreBaysTotal - destHub.coreBaysOccupied,
+    destHub.coreBaysTotal -
+      destHub.coreBaysOccupied -
+      destHub.reservedInboundBays,
   );
 
   const filteredOrders = useMemo(() => {
@@ -213,6 +266,14 @@ function RedistributionPage() {
           />
         ) : null}
 
+        {tab === 'dispatch' && proposal && (
+          <Callout
+            tone="info"
+            title={proposal.title}
+            description={`${proposal.summary} Review current vehicle availability and inbound bays before dispatching.`}
+          />
+        )}
+
         {tab === 'dispatch' ? (
           <DispatchSpatialPanel
             hubs={hubs}
@@ -223,6 +284,7 @@ function RedistributionPage() {
             assignedCrew={assignedCrew}
             destHub={destHub}
             destFreeBays={destFreeBays}
+            sourceReady={sourceReady}
             onSourceHubChange={setSourceHubId}
             onDestinationHubChange={setDestinationHubId}
             onVehicleCountChange={setVehicleCount}

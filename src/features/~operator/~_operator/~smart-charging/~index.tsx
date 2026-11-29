@@ -1,19 +1,30 @@
-import { createFileRoute, useRouterState } from '@tanstack/react-router';
+import { createFileRoute } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 
-import { PageHeader, SearchBar, Tabs } from '@/components/ui';
+import { Callout, PageHeader, SearchBar, Tabs } from '@/components/ui';
 import { useMobilityStore, useToastStore } from '@/stores';
+
+import {
+  getStoredSimulationReview,
+  readSimulationReviewSearch,
+} from '../simulation-review';
 
 import { DlbTelemetryPanel } from './components/dlb-telemetry-panel';
 import { SmartSchedulePanel } from './components/smart-schedule-panel';
 
 export const Route = createFileRoute('/operator/_operator/smart-charging/')({
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...readSimulationReviewSearch(search),
+    ...(search.tab === 'schedule' ? { tab: 'schedule' as const } : {}),
+  }),
   component: SmartChargingPage,
 });
 
 function SmartChargingPage() {
   const {
     chargingQueue,
+    hubs,
+    simulations,
     dlbMode,
     chargingScheduleApplied,
     chargingScheduleGeneratedAt,
@@ -25,22 +36,28 @@ function SmartChargingPage() {
     applyChargingSchedule,
   } = useMobilityStore();
   const pushToast = useToastStore((s) => s.pushToast);
-  const searchStr = useRouterState({
-    select: (s) => s.location.searchStr ?? '',
-  });
+  const {
+    simulationId,
+    recommendationId,
+    tab: requestedTab,
+  } = Route.useSearch();
+  const recommendation =
+    simulations
+      .find((sim) => sim.id === simulationId)
+      ?.recommendations.find((item) => item.id === recommendationId) ??
+    getStoredSimulationReview({ simulationId, recommendationId });
+  const proposal =
+    recommendation?.targetType === 'SCHEDULING' ? recommendation : undefined;
+  const hub = proposal && hubs.find(({ id }) => id === proposal.hubId);
+  const initialTab =
+    proposal || requestedTab === 'schedule' ? 'schedule' : 'dlb';
 
-  const [tab, setTab] = useState<'schedule' | 'dlb'>(
-    searchStr.includes('tab=schedule') ? 'schedule' : 'dlb',
-  );
+  const [tab, setTab] = useState<'schedule' | 'dlb'>(initialTab);
   const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
-    if (searchStr.includes('tab=schedule')) {
-      setTab('schedule');
-    } else if (searchStr === '') {
-      setTab('dlb');
-    }
-  }, [searchStr]);
+    setTab(initialTab);
+  }, [initialTab, recommendationId]);
 
   const q = searchQuery.trim().toLowerCase();
   const tier2Items = chargingQueue.filter(
@@ -87,6 +104,14 @@ function SmartChargingPage() {
             { id: 'dlb', label: 'Real-Time Grid & DLB' },
           ]}
         />
+
+        {tab === 'schedule' && proposal && (
+          <Callout
+            tone="info"
+            title={proposal.title}
+            description={`${hub?.shortName ?? proposal.hubId} · Proposed window ${proposal.proposedWindow} ICT. ${proposal.summary} ${hub ? `Current load: ${hub.gridCurrentKw}/${hub.gridMaxKw} kW. ` : ''}Check affected bookings before applying a schedule.`}
+          />
+        )}
 
         {tab === 'schedule' ? (
           <SmartSchedulePanel

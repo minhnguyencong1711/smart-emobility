@@ -125,7 +125,6 @@ export type OperationsSlice = {
 export type SimulationSlice = {
   simulations: SimulationScenario[];
   createSimulationScenario: (scenario: SimulationScenario) => void;
-  approveSimulationRecommendationToM4: (simId: string, recId: string) => void;
 };
 
 export type MobilityState = FleetSlice &

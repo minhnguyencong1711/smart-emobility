@@ -1,12 +1,10 @@
 import type {
   ActiveParkingAndCharging,
   ChargingPoint,
-  DlbLogEntry,
   IncidentRecord,
   MobilityHub,
   RedistributionOrder,
   RedistributionStatus,
-  SimulationScenario,
 } from '@/types';
 
 const TERMINAL_ORDER_STATUSES: RedistributionStatus[] = [
@@ -19,6 +17,20 @@ export function isTerminalRedistributionStatus(
   status: RedistributionStatus,
 ): boolean {
   return TERMINAL_ORDER_STATUSES.includes(status);
+}
+
+export function getDispatchableVehicleCount(
+  sourceHub: MobilityHub,
+  orders: RedistributionOrder[],
+) {
+  const committed = orders
+    .filter(
+      (order) =>
+        order.sourceHubId === sourceHub.id &&
+        !isTerminalRedistributionStatus(order.status),
+    )
+    .reduce((total, order) => total + order.vehicleCount, 0);
+  return Math.max(0, sourceHub.sharedEvsReady - committed);
 }
 
 export function applyRedistributionOrdersToHubs(
@@ -185,82 +197,4 @@ export function applyRedistributionHubTransfers(params: {
     }
     return h;
   });
-}
-
-export function applySimulationAdvisoryApproval(params: {
-  simId: string;
-  recId: string;
-  simulations: SimulationScenario[];
-  redistributionOrders: RedistributionOrder[];
-  dlbActivityLogs: DlbLogEntry[];
-  hubs?: MobilityHub[];
-}) {
-  const {
-    simId,
-    recId,
-    simulations,
-    redistributionOrders,
-    dlbActivityLogs,
-    hubs,
-  } = params;
-  const sim = simulations.find((s) => s.id === simId);
-  const rec = sim?.recommendations.find((r) => r.id === recId);
-
-  const isRedistributionRec =
-    rec?.targetType === 'REDISTRIBUTION' && !rec.approvedToM4;
-
-  const nextOrders = isRedistributionRec
-    ? [
-        {
-          id: `ro-sim-${Date.now()}`,
-          code: `ORD-SIM-${Math.floor(100 + Math.random() * 899)}`,
-          sourceHubId: 'hub-dorm-b',
-          destinationHubId: 'hub-suoi-tien',
-          vehicleCount: 8,
-          reservedDestinationBays: 8,
-          status: 'DISPATCHED' as const,
-          assignedCrew: 'Đinh Phạm Ngọc Phước',
-          createdAt: 'From Simulation Advisory',
-        },
-        ...redistributionOrders,
-      ]
-    : redistributionOrders;
-
-  const nextHubs =
-    isRedistributionRec && hubs
-      ? hubs.map((h) =>
-          h.id === 'hub-suoi-tien'
-            ? { ...h, reservedInboundBays: h.reservedInboundBays + 8 }
-            : h,
-        )
-      : hubs;
-
-  const nextLogs =
-    rec?.targetType === 'SCHEDULING' && !rec.approvedToM4
-      ? [
-          {
-            id: `dlb-m5-${Date.now()}`,
-            time: '[09:18:00]',
-            level: 'SYSTEM' as const,
-            message: `ADVISORY APPROVED: ${rec.title} dispatched to Smart Charging.`,
-          },
-          ...dlbActivityLogs,
-        ]
-      : dlbActivityLogs;
-
-  return {
-    simulations: simulations.map((s) =>
-      s.id === simId
-        ? {
-            ...s,
-            recommendations: s.recommendations.map((r) =>
-              r.id === recId ? { ...r, approvedToM4: true } : r,
-            ),
-          }
-        : s,
-    ),
-    redistributionOrders: nextOrders,
-    dlbActivityLogs: nextLogs,
-    ...(nextHubs ? { hubs: nextHubs } : {}),
-  };
 }

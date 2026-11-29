@@ -14,6 +14,11 @@ export function SimulationDisruptionSummary({
       <h3 className="text-caption font-bold text-ink">
         Configured disruptions
       </h3>
+      {disruptions.length > 0 && (
+        <p className="mt-1 text-caption text-ink-2">
+          Applies throughout the simulation window.
+        </p>
+      )}
       {disruptions.length === 0 ? (
         <p className="mt-1 text-caption text-ink-2">No Disruption</p>
       ) : (
