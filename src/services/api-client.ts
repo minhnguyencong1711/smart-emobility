@@ -23,16 +23,17 @@ export class ApiHttpError extends Error {
 
 export function getStoredAccessToken(): string | null {
   if (typeof window === 'undefined') return null;
-  return window.sessionStorage.getItem(TOKEN_STORAGE_KEY);
+  return window.localStorage.getItem(TOKEN_STORAGE_KEY);
 }
 
 export function setStoredAccessToken(token: string | null) {
   if (typeof window === 'undefined') return;
   if (token) {
-    window.sessionStorage.setItem(TOKEN_STORAGE_KEY, token);
-  } else {
+    window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
     window.sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+  } else {
     window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+    window.sessionStorage.removeItem(TOKEN_STORAGE_KEY);
   }
 }
 

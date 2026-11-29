@@ -1,4 +1,9 @@
-import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
+import {
+  createFileRoute,
+  Link,
+  Navigate,
+  useNavigate,
+} from '@tanstack/react-router';
 import { useEffect, useState, type FormEvent } from 'react';
 
 import { GoogleLogo } from '@/components/icons';
@@ -20,6 +25,8 @@ export const Route = createFileRoute('/login/')({
 
 function LoginPage() {
   const {
+    isAuthenticated,
+    user,
     failedAttempts,
     isLockedOut,
     lockoutRemainingSeconds,
@@ -48,6 +55,16 @@ function LoginPage() {
     }, 1000);
     return () => window.clearInterval(timer);
   }, [isLockedOut]);
+
+  if (isAuthenticated) {
+    if (user.role === 'FIELD_CREW') {
+      return <Navigate to="/operator/redistribution" replace />;
+    }
+    if (user.role === 'OPERATOR' || user.role === 'ADMIN') {
+      return <Navigate to="/operator/monitoring" replace />;
+    }
+    return <Navigate to="/student/vehicles" replace />;
+  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();

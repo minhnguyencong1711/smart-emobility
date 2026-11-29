@@ -38,6 +38,7 @@ export type AuthState = {
   resetLockout: () => void;
   setRememberMe: (value: boolean) => void;
   setResetTargetEmail: (email: string) => void;
+  syncFromStorage: () => void;
   logout: () => void;
 };
 
@@ -52,18 +53,17 @@ export function persistAuthEmail(
 ) {
   if (typeof window === 'undefined') return;
   if (email) {
-    window.sessionStorage.setItem(AUTH_STORAGE_KEY, email);
+    window.localStorage.setItem(AUTH_STORAGE_KEY, email);
     if (user) {
-      window.sessionStorage.setItem(
-        AUTH_USER_STORAGE_KEY,
-        JSON.stringify(user),
-      );
+      window.localStorage.setItem(AUTH_USER_STORAGE_KEY, JSON.stringify(user));
     }
-  } else {
     window.sessionStorage.removeItem(AUTH_STORAGE_KEY);
     window.sessionStorage.removeItem(AUTH_USER_STORAGE_KEY);
+  } else {
     window.localStorage.removeItem(AUTH_STORAGE_KEY);
     window.localStorage.removeItem(AUTH_USER_STORAGE_KEY);
+    window.sessionStorage.removeItem(AUTH_STORAGE_KEY);
+    window.sessionStorage.removeItem(AUTH_USER_STORAGE_KEY);
   }
 }
 
@@ -72,7 +72,7 @@ export function readInitialSession(): {
   user: UserProfile;
 } {
   if (typeof window !== 'undefined') {
-    const rawUser = window.sessionStorage.getItem(AUTH_USER_STORAGE_KEY);
+    const rawUser = window.localStorage.getItem(AUTH_USER_STORAGE_KEY);
     if (rawUser) {
       try {
         const parsed = JSON.parse(rawUser) as Partial<UserProfile>;
@@ -84,7 +84,7 @@ export function readInitialSession(): {
       }
     }
 
-    const savedEmail = window.sessionStorage.getItem(AUTH_STORAGE_KEY);
+    const savedEmail = window.localStorage.getItem(AUTH_STORAGE_KEY);
     if (savedEmail) {
       const match = MOCK_ACCOUNTS.find(
         (acc) => acc.email.toLowerCase() === savedEmail.toLowerCase(),

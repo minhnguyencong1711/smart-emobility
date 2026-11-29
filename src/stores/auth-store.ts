@@ -206,6 +206,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   setRememberMe: (value) => set({ rememberMe: value }),
   setResetTargetEmail: (email) => set({ resetTargetEmail: email }),
+  syncFromStorage: () => {
+    const next = readInitialSession();
+    set({ isAuthenticated: next.isAuthenticated, user: next.user });
+  },
 
   logout: () => {
     setStoredAccessToken(null);
