@@ -137,9 +137,35 @@ export const createRentalSlice: MobilitySliceCreator<RentalSlice> = (
     }
   },
 
-  unlockReservedVehicle: () => {
+  unlockReservedVehicle: async () => {
     const state = get();
     const hold = state.activeVehicleHold;
+    if (hold?.status === 'ACTIVE_TRIP') {
+      return {
+        ok: false,
+        error:
+          'You already have an active trip in progress. Please return your current vehicle before unlocking another.',
+      };
+    }
+
+    if (state.backendMode === 'online' && getStoredAccessToken()) {
+      try {
+        const res = await backendApi.unlockVehicle();
+        set({
+          sharedVehicles: state.sharedVehicles.map((v) =>
+            v.id === res.vehicleId ? { ...v, status: 'IN_USE' } : v,
+          ),
+          activeVehicleHold: res,
+        });
+        void get().hydrateFromBackend();
+        return { ok: true };
+      } catch (err) {
+        if (err instanceof ApiHttpError) {
+          return { ok: false, error: err.message };
+        }
+      }
+    }
+
     const fallbackVehicle =
       state.sharedVehicles.find(
         (v) => v.id === (hold?.vehicleId ?? 'veh-102'),
@@ -152,16 +178,7 @@ export const createRentalSlice: MobilitySliceCreator<RentalSlice> = (
       ),
       activeVehicleHold: nextHold,
     });
-
-    if (state.backendMode === 'online' && getStoredAccessToken()) {
-      void backendApi
-        .unlockVehicle()
-        .then((res) => {
-          set({ activeVehicleHold: res });
-          return get().hydrateFromBackend();
-        })
-        .catch(() => undefined);
-    }
+    return { ok: true };
   },
 
   startDemoActiveTrip: (vehicleId = 'veh-102') => {

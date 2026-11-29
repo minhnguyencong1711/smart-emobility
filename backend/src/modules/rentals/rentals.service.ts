@@ -55,6 +55,8 @@ export class RentalsService {
   async reserveVehicle(userId: string, dto: HoldVehicleDto) {
     const policy = await this.rentalsRepository.getPolicyConfig();
     return this.rentalsRepository.runTransaction(async (tx) => {
+      await this.rentalsRepository.lockUserForRental(tx, userId);
+
       const existing = await tx.vehicleRental.findFirst({
         where: { userId, status: { in: ['CONFIRMED', 'ACTIVE_TRIP'] } },
       });
@@ -74,6 +76,16 @@ export class RentalsService {
         );
       }
 
+      const claimed = await tx.sharedVehicle.updateMany({
+        where: { id: vehicle.id, status: 'AVAILABLE' },
+        data: { status: 'RESERVED' },
+      });
+      if (claimed.count === 0) {
+        throw new ConflictException(
+          `Vehicle ${vehicle.code} was just reserved by another student.`,
+        );
+      }
+
       const hub = await this.rentalsRepository.findHubWithClient(
         tx,
         vehicle.hubId,
@@ -84,11 +96,6 @@ export class RentalsService {
           data: { sharedEvsReady: Math.max(0, hub.sharedEvsReady - 1) },
         });
       }
-
-      await tx.sharedVehicle.update({
-        where: { id: vehicle.id },
-        data: { status: 'RESERVED' },
-      });
 
       const codeNum = Math.floor(10000 + Math.random() * 89999);
       const created = await tx.vehicleRental.create({
@@ -161,26 +168,63 @@ export class RentalsService {
 
   async unlockVehicle(userId: string) {
     return this.rentalsRepository.runTransaction(async (tx) => {
+      await this.rentalsRepository.lockUserForRental(tx, userId);
+
+      const existingTrip = await tx.vehicleRental.findFirst({
+        where: { userId, status: 'ACTIVE_TRIP' },
+        orderBy: { createdAt: 'desc' },
+      });
+      if (existingTrip) {
+        throw new ConflictException(
+          'You already have an active trip in progress. Please return your current vehicle before unlocking another.',
+        );
+      }
+
       let rental = await tx.vehicleRental.findFirst({
         where: { userId, status: 'CONFIRMED' },
         include: { vehicle: true },
         orderBy: { createdAt: 'desc' },
       });
+      let claimedFromAvailable = false;
       if (!rental) {
         const fallback = await tx.sharedVehicle.findFirst({
           where: { status: 'AVAILABLE' },
         });
-        if (!fallback) throw new NotFoundException('No available vehicle to unlock.');
+        if (!fallback) {
+          throw new NotFoundException('No available vehicle to unlock.');
+        }
+        const claimed = await tx.sharedVehicle.updateMany({
+          where: { id: fallback.id, status: 'AVAILABLE' },
+          data: { status: 'IN_USE' },
+        });
+        if (claimed.count === 0) {
+          throw new ConflictException(
+            `Vehicle ${fallback.code} is no longer available to unlock.`,
+          );
+        }
+        claimedFromAvailable = true;
+        const hub = await this.rentalsRepository.findHubWithClient(
+          tx,
+          fallback.hubId,
+        );
+        if (hub) {
+          await tx.mobilityHub.update({
+            where: { id: hub.id },
+            data: { sharedEvsReady: Math.max(0, hub.sharedEvsReady - 1) },
+          });
+        }
         rental = await tx.vehicleRental.create({
           data: buildUnlockFallbackHoldData(userId, fallback.id, fallback.hubId),
           include: { vehicle: true },
         });
       }
       await this.gatePort.unlockSharedVehicle(rental.vehicle.code);
-      await tx.sharedVehicle.update({
-        where: { id: rental.vehicleId },
-        data: { status: 'IN_USE' },
-      });
+      if (!claimedFromAvailable) {
+        await tx.sharedVehicle.update({
+          where: { id: rental.vehicleId },
+          data: { status: 'IN_USE' },
+        });
+      }
       const updated = await tx.vehicleRental.update({
         where: { id: rental.id },
         data: {

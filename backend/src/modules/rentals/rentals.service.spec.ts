@@ -11,7 +11,7 @@ describe('RentalsService', () => {
       create: jest.Mock;
       update: jest.Mock;
     };
-    sharedVehicle: { update: jest.Mock };
+    sharedVehicle: { update: jest.Mock; updateMany: jest.Mock };
     mobilityHub: { findUnique: jest.Mock; update: jest.Mock };
     incident: { create: jest.Mock };
   };
@@ -26,13 +26,17 @@ describe('RentalsService', () => {
         create: jest.fn(),
         update: jest.fn(),
       },
-      sharedVehicle: { update: jest.fn() },
+      sharedVehicle: {
+        update: jest.fn(),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
       mobilityHub: { findUnique: jest.fn(), update: jest.fn() },
       incident: { create: jest.fn() },
     };
 
     repo = {
       runTransaction: jest.fn((fn) => fn(mockTx as never)),
+      lockUserForRental: jest.fn().mockResolvedValue(undefined),
       findActiveRentalByUser: jest.fn(),
       findRentalHistoryByUser: jest.fn(),
       findAllActiveFleetRentals: jest.fn(),
@@ -107,10 +111,23 @@ describe('RentalsService', () => {
     });
 
     expect(res.deadlineLabel).toBe('10:50 AM');
-    expect(mockTx.sharedVehicle.update).toHaveBeenCalledWith({
-      where: { id: 'veh-102' },
+    expect(mockTx.sharedVehicle.updateMany).toHaveBeenCalledWith({
+      where: { id: 'veh-102', status: 'AVAILABLE' },
       data: { status: 'RESERVED' },
     });
+  });
+
+  it('rejects unlock if student already has an ACTIVE_TRIP', async () => {
+    mockTx.vehicleRental.findFirst.mockResolvedValueOnce({
+      id: 'rnt-active',
+      status: 'ACTIVE_TRIP',
+    });
+
+    await expect(service.unlockVehicle('usr-sv-01')).rejects.toThrow(
+      ConflictException,
+    );
+    expect(gatePort.unlockSharedVehicle).not.toHaveBeenCalled();
+    expect(mockTx.vehicleRental.create).not.toHaveBeenCalled();
   });
 
   it('marks vehicle OUT_OF_SERVICE and creates M3 incident when returned with fault', async () => {

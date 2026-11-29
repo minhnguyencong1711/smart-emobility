@@ -47,7 +47,7 @@ export type RentalSlice = {
   tickHoldCountdown: () => void;
   expireVehicleHold: () => void;
   cancelVehicleHold: () => void;
-  unlockReservedVehicle: () => void;
+  unlockReservedVehicle: () => Promise<ActionResult>;
   startDemoActiveTrip: (vehicleId?: string) => void;
   tickActiveTrip: () => void;
   completeVehicleReturn: (

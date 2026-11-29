@@ -12,7 +12,7 @@ import { Badge, Button, Callout, PageHeader, StatCard } from '@/components/ui';
 import { useMobilityStore, useToastStore } from '@/stores';
 import { formatDateShort, formatTime12h } from '@/utils/date-time';
 import { formatClockSeconds } from '@/utils/formatters';
-import { buildVehicleQrPayload, parseVehicleQrCode } from '@/utils/qr-payload';
+import { parseVehicleQrCode } from '@/utils/qr-payload';
 
 import {
   UnlockErrorView,
@@ -43,29 +43,46 @@ function VehicleUnlockPage() {
     sharedVehicles[0];
   const targetHub = hubs.find((h) => h.id === targetVehicle.hubId) ?? hubs[0];
 
+  const hasConfirmedHold = activeVehicleHold?.status === 'CONFIRMED';
+  const hasActiveTrip = activeVehicleHold?.status === 'ACTIVE_TRIP';
+
   const [scanState, setScanState] = useState<ScanViewState>('SCANNER');
   const [cameraActive, setCameraActive] = useState(false);
   const [scannedMismatch, setScannedMismatch] = useState<string | null>(null);
-  const [manualCode, setManualCode] = useState(() =>
-    buildVehicleQrPayload(targetVehicle.code, targetHub.code),
-  );
+  const [manualCode, setManualCode] = useState('');
 
   useEffect(() => {
-    setManualCode(buildVehicleQrPayload(targetVehicle.code, targetHub.code));
-  }, [targetVehicle.code, targetHub.code]);
+    setManualCode('');
+  }, [targetVehicle.id]);
 
   useEffect(() => {
     if (scanState !== 'UNLOCKING') return;
+    let cancelled = false;
     const timer = window.setTimeout(() => {
-      unlockReservedVehicle();
-      pushToast({
-        tone: 'ok',
-        title: `Vehicle ${targetVehicle.code} unlocked`,
-        description: 'Your shared EV trip is now active. Ride safely!',
-      });
-      navigate({ to: '/student/vehicles/trip' });
+      void (async () => {
+        const res = await unlockReservedVehicle();
+        if (cancelled) return;
+        if (!res.ok) {
+          setScanState('SCANNER');
+          pushToast({
+            tone: 'danger',
+            title: 'Unlock blocked',
+            description: res.error ?? 'Unable to unlock vehicle right now.',
+          });
+          return;
+        }
+        pushToast({
+          tone: 'ok',
+          title: `Vehicle ${targetVehicle.code} unlocked`,
+          description: 'Your shared EV trip is now active. Ride safely!',
+        });
+        navigate({ to: '/student/vehicles/trip' });
+      })();
     }, 1500);
-    return () => window.clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [
     scanState,
     unlockReservedVehicle,
@@ -76,6 +93,18 @@ function VehicleUnlockPage() {
 
   function handleVerifyCode(rawValue: string) {
     setCameraActive(false);
+    if (!hasConfirmedHold) {
+      pushToast({
+        tone: hasActiveTrip ? 'warn' : 'info',
+        title: hasActiveTrip
+          ? 'Active trip already in progress'
+          : 'Hold required',
+        description: hasActiveTrip
+          ? `Return ${targetVehicle.code} before unlocking another vehicle.`
+          : `Please reserve ${targetVehicle.code} before scanning to unlock.`,
+      });
+      return;
+    }
     const parsedCode = parseVehicleQrCode(rawValue);
     if (parsedCode === targetVehicle.code.toUpperCase()) {
       setScannedMismatch(null);
@@ -123,11 +152,26 @@ function VehicleUnlockPage() {
       />
 
       <div className="space-y-5 p-4 sm:px-6 sm:py-5 lg:px-7">
-        {!activeVehicleHold || activeVehicleHold.status !== 'CONFIRMED' ? (
+        {hasActiveTrip ? (
+          <Callout
+            tone="warn"
+            title="Active trip already in progress"
+            description={`You are currently riding ${targetVehicle.code}. Complete your trip return before reserving or unlocking another vehicle.`}
+            action={
+              <Button
+                size="sm"
+                variant="primary"
+                onClick={() => navigate({ to: '/student/vehicles/trip' })}
+              >
+                Go to Active Trip →
+              </Button>
+            }
+          />
+        ) : !hasConfirmedHold ? (
           <Callout
             tone="info"
             title={`Previewing QR Unlock for ${targetVehicle.code}`}
-            description="Create a reservation hold first or scan the vehicle QR sticker below to start your trip."
+            description="Create a reservation hold first before scanning or entering the vehicle QR code to unlock."
             action={
               <Button
                 size="sm"
@@ -211,7 +255,7 @@ function VehicleUnlockPage() {
             progress={65}
             progressTone="warn"
             footerLeft={`Grace: ${policyConfig.gracePeriodMins}m`}
-            footerRight="config.grace_period_mins"
+            footerRight="Auto-release on expiry"
           />
         </div>
 
@@ -219,6 +263,7 @@ function VehicleUnlockPage() {
           <UnlockScannerView
             targetVehicle={targetVehicle}
             targetHub={targetHub}
+            canUnlock={hasConfirmedHold}
             cameraActive={cameraActive}
             manualCode={manualCode}
             onCameraActiveChange={setCameraActive}
