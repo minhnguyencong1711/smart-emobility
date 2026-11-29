@@ -42,14 +42,28 @@ export type AuthState = {
 };
 
 export const AUTH_STORAGE_KEY = 'emobility_auth_email';
+export const AUTH_USER_STORAGE_KEY = 'emobility_auth_user';
 export const LOCKOUT_DURATION_SECONDS = 900;
 
-export function persistAuthEmail(email: string | null, remember: boolean) {
+export function persistAuthEmail(
+  email: string | null,
+  _remember: boolean,
+  user?: UserProfile | null,
+) {
   if (typeof window === 'undefined') return;
-  if (email && remember) {
-    window.localStorage.setItem(AUTH_STORAGE_KEY, email);
+  if (email) {
+    window.sessionStorage.setItem(AUTH_STORAGE_KEY, email);
+    if (user) {
+      window.sessionStorage.setItem(
+        AUTH_USER_STORAGE_KEY,
+        JSON.stringify(user),
+      );
+    }
   } else {
+    window.sessionStorage.removeItem(AUTH_STORAGE_KEY);
+    window.sessionStorage.removeItem(AUTH_USER_STORAGE_KEY);
     window.localStorage.removeItem(AUTH_STORAGE_KEY);
+    window.localStorage.removeItem(AUTH_USER_STORAGE_KEY);
   }
 }
 
@@ -58,7 +72,19 @@ export function readInitialSession(): {
   user: UserProfile;
 } {
   if (typeof window !== 'undefined') {
-    const savedEmail = window.localStorage.getItem(AUTH_STORAGE_KEY);
+    const rawUser = window.sessionStorage.getItem(AUTH_USER_STORAGE_KEY);
+    if (rawUser) {
+      try {
+        const parsed = JSON.parse(rawUser) as Partial<UserProfile>;
+        if (parsed && typeof parsed.email === 'string' && parsed.role) {
+          return { isAuthenticated: true, user: parsed as UserProfile };
+        }
+      } catch {
+        // Ignore corrupted session user payload
+      }
+    }
+
+    const savedEmail = window.sessionStorage.getItem(AUTH_STORAGE_KEY);
     if (savedEmail) {
       const match = MOCK_ACCOUNTS.find(
         (acc) => acc.email.toLowerCase() === savedEmail.toLowerCase(),
@@ -118,7 +144,7 @@ export function evaluateOfflineLogin(params: {
     };
   }
 
-  persistAuthEmail(matched.email, params.rememberMe);
+  persistAuthEmail(matched.email, params.rememberMe, matched.profile);
   return {
     ok: true,
     role: matched.profile.role,

@@ -13,6 +13,10 @@ function IndexRedirect() {
     return <Navigate to="/login" />;
   }
 
+  if (user.role === 'FIELD_CREW') {
+    return <Navigate to="/operator/redistribution" replace />;
+  }
+
   if (user.role === 'OPERATOR' || user.role === 'ADMIN') {
     return <Navigate to="/operator/monitoring" />;
   }
