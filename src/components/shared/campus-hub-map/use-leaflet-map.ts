@@ -102,11 +102,10 @@ export function useLeafletMap({
     });
 
     const primaryTiles = L.tileLayer(
-      'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+      'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
       {
-        subdomains: 'abcd',
-        maxZoom: 20,
-        attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap contributors',
       },
     ).addTo(map);
 
@@ -114,13 +113,16 @@ export function useLeafletMap({
     let tileErrors = 0;
     primaryTiles.on('tileerror', () => {
       tileErrors += 1;
-      if (!fallbackLoaded && tileErrors >= 3) {
+      if (!fallbackLoaded && tileErrors >= 2) {
         fallbackLoaded = true;
         map.removeLayer(primaryTiles);
-        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-          maxZoom: 19,
-          attribution: '&copy; OpenStreetMap contributors',
-        }).addTo(map);
+        L.tileLayer(
+          'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+          {
+            maxZoom: 19,
+            attribution: 'Tiles &copy; Esri',
+          },
+        ).addTo(map);
       }
     });
 
