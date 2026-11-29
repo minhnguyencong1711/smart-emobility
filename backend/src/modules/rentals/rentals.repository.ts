@@ -13,6 +13,10 @@ export class RentalsRepository {
     return this.prisma.$transaction(fn);
   }
 
+  async lockUserForRental(tx: Prisma.TransactionClient, userId: string) {
+    await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
+  }
+
   findActiveRentalByUser(userId: string) {
     return this.prisma.vehicleRental.findFirst({
       where: {

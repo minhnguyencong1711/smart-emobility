@@ -22,6 +22,7 @@ import { buildVehicleQrPayload } from '@/utils/qr-payload';
 export function UnlockScannerView({
   targetVehicle,
   targetHub,
+  canUnlock,
   cameraActive,
   manualCode,
   onCameraActiveChange,
@@ -31,6 +32,7 @@ export function UnlockScannerView({
 }: {
   targetVehicle: SharedVehicle;
   targetHub: MobilityHub;
+  canUnlock: boolean;
   cameraActive: boolean;
   manualCode: string;
   onCameraActiveChange: (active: boolean) => void;
@@ -47,8 +49,11 @@ export function UnlockScannerView({
           <h2 className="text-title font-extrabold text-ink">
             Scan vehicle QR code
           </h2>
-          <StatusPill tone="ok" icon={<QrCodeIcon size={12} />}>
-            ACTIVE HOLD
+          <StatusPill
+            tone={canUnlock ? 'ok' : 'warn'}
+            icon={<QrCodeIcon size={12} />}
+          >
+            {canUnlock ? 'ACTIVE HOLD' : 'HOLD REQUIRED'}
           </StatusPill>
         </div>
 
@@ -100,8 +105,10 @@ export function UnlockScannerView({
           <Input
             label="Manual QR / Vehicle Sticker Code"
             value={manualCode}
+            disabled={!canUnlock}
+            placeholder={expectedQr}
             onChange={(e) => onManualCodeChange(e.target.value)}
-            hint={`Accepts ${expectedQr} or vehicle ID (${targetVehicle.code}).`}
+            hint={`Enter ${expectedQr} or vehicle ID (${targetVehicle.code}), or scan/upload the QR image on the left.`}
           />
         </div>
 
@@ -109,6 +116,7 @@ export function UnlockScannerView({
           <Button
             variant="primary"
             fullWidth
+            disabled={!canUnlock || !manualCode.trim()}
             leadingIcon={<UnlockIcon size={16} />}
             onClick={() => onVerifyCode(manualCode)}
           >
@@ -118,6 +126,7 @@ export function UnlockScannerView({
             <Button
               size="sm"
               variant="secondary"
+              disabled={!canUnlock}
               onClick={() => onVerifyCode(expectedQr)}
             >
               Quick Match ({targetVehicle.code})
@@ -125,6 +134,7 @@ export function UnlockScannerView({
             <Button
               size="sm"
               variant="danger"
+              disabled={!canUnlock}
               onClick={() => onVerifyCode('VNU-EV|EV-999|WRONG')}
             >
               Test Mismatch QR

@@ -101,10 +101,28 @@ export function useLeafletMap({
       fadeAnimation: false,
     });
 
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; OpenStreetMap contributors',
-    }).addTo(map);
+    const primaryTiles = L.tileLayer(
+      'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+      {
+        subdomains: 'abcd',
+        maxZoom: 20,
+        attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
+      },
+    ).addTo(map);
+
+    let fallbackLoaded = false;
+    let tileErrors = 0;
+    primaryTiles.on('tileerror', () => {
+      tileErrors += 1;
+      if (!fallbackLoaded && tileErrors >= 3) {
+        fallbackLoaded = true;
+        map.removeLayer(primaryTiles);
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 19,
+          attribution: '&copy; OpenStreetMap contributors',
+        }).addTo(map);
+      }
+    });
 
     const group = L.layerGroup().addTo(map);
     mapRef.current = map;

@@ -101,7 +101,7 @@ export function VehicleDetailKpis({
         progress={isThisVehicleHeld ? 65 : 100}
         progressTone={isThisVehicleExpired ? 'danger' : 'warn'}
         footerLeft="After scheduled pickup time"
-        footerRight="config.grace_period_mins"
+        footerRight="Auto-release on expiry"
       />
     </div>
   );
