@@ -18,6 +18,7 @@ export function LiveFleetTripsCard() {
   const [backendRentals, setBackendRentals] = useState<LiveFleetRental[]>([]);
   const [loading, setLoading] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [syncedAtMs, setSyncedAtMs] = useState(() => Date.now());
 
   const fetchLive = useCallback(async () => {
     if (!getStoredAccessToken()) return;
@@ -25,6 +26,9 @@ export function LiveFleetTripsCard() {
     try {
       const items = await backendApi.getLiveFleetRentals();
       setBackendRentals(items);
+      const now = Date.now();
+      setSyncedAtMs(now);
+      setNowMs(now);
     } catch {
       // Offline fallback or non-operator role: keep current list silent
     } finally {
@@ -78,6 +82,18 @@ export function LiveFleetTripsCard() {
 
   useInterval(() => setNowMs(Date.now()), liveRentals.length > 0 ? 1000 : null);
 
+  useEffect(() => {
+    if (backendRentals.length === 0 && activeVehicleHold) {
+      const now = Date.now();
+      setSyncedAtMs(now);
+      setNowMs(now);
+    }
+  }, [
+    backendRentals.length,
+    activeVehicleHold,
+    activeVehicleHold?.remainingSeconds,
+  ]);
+
   return (
     <Card padding="md" className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -128,6 +144,14 @@ export function LiveFleetTripsCard() {
                     Math.floor((nowMs - Date.parse(item.startedAtIso)) / 1000),
                   )
                 : (item.elapsedSeconds ?? 0);
+            const elapsedSinceSync = Math.max(
+              0,
+              Math.floor((nowMs - syncedAtMs) / 1000),
+            );
+            const liveRemainingSecs = Math.max(
+              0,
+              item.remainingSeconds - elapsedSinceSync,
+            );
 
             return (
               <div
@@ -159,7 +183,7 @@ export function LiveFleetTripsCard() {
                   <span className="font-mono font-bold text-primary-700">
                     {isTrip
                       ? `${formatElapsedClock(liveSecs)} elapsed`
-                      : `${formatClockSeconds(item.remainingSeconds)} left`}
+                      : `${formatClockSeconds(liveRemainingSecs)} left`}
                   </span>
                 </div>
               </div>

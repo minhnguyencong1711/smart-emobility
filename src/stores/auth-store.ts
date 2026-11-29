@@ -34,10 +34,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     if (!token) return;
     try {
       const profile = await backendApi.me();
+      persistAuthEmail(profile.email, get().rememberMe, profile);
       set({ isAuthenticated: true, user: profile });
     } catch (err) {
       if (err instanceof ApiHttpError && err.status === 401) {
         setStoredAccessToken(null);
+        persistAuthEmail(null, false);
+        set({ isAuthenticated: false });
       }
     }
   },
@@ -55,7 +58,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     try {
       const res = await backendApi.login(trimmedEmail, password);
       setStoredAccessToken(res.accessToken);
-      persistAuthEmail(res.user.email, state.rememberMe);
+      persistAuthEmail(res.user.email, state.rememberMe, res.user);
       set({
         isAuthenticated: true,
         user: res.user,
@@ -105,7 +108,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         defaultStudent.password,
       );
       setStoredAccessToken(res.accessToken);
-      persistAuthEmail(res.user.email, get().rememberMe);
+      persistAuthEmail(res.user.email, get().rememberMe, res.user);
       set({
         isAuthenticated: true,
         user: res.user,
@@ -113,7 +116,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         isLockedOut: false,
       });
     } catch {
-      persistAuthEmail(defaultStudent.email, get().rememberMe);
+      persistAuthEmail(
+        defaultStudent.email,
+        get().rememberMe,
+        defaultStudent.profile,
+      );
       set({
         isAuthenticated: true,
         user: defaultStudent.profile,
@@ -134,7 +141,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         password,
       });
       setStoredAccessToken(res.accessToken);
-      persistAuthEmail(res.user.email, true);
+      persistAuthEmail(res.user.email, true, res.user);
       set({
         isAuthenticated: true,
         failedAttempts: 0,
@@ -154,7 +161,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       email: normalizedEmail,
       password,
     });
-    persistAuthEmail(normalizedEmail, true);
+    persistAuthEmail(normalizedEmail, true, newAccount.profile);
     set((state) => ({
       isAuthenticated: true,
       failedAttempts: 0,

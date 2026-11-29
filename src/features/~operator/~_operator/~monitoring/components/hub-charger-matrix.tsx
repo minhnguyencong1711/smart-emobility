@@ -49,7 +49,7 @@ export function HubChargerMatrix({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 2xl:grid-cols-4">
         {ports.map((port) => {
           const isFault = port.status === 'FAULT';
           const isIso = port.status === 'ISOLATED';
@@ -60,7 +60,7 @@ export function HubChargerMatrix({
                 if (isFault) onInspectFault();
               }}
               className={cn(
-                'rounded-md border p-3 transition-colors',
+                'min-w-0 overflow-hidden rounded-md border p-3 transition-colors',
                 isFault
                   ? 'bg-danger-soft/50 cursor-pointer border-danger hover:bg-danger-soft'
                   : isIso
@@ -68,8 +68,8 @@ export function HubChargerMatrix({
                     : 'border-line bg-surface',
               )}
             >
-              <div className="flex items-center justify-between gap-1">
-                <span className="font-mono text-body-sm font-bold text-ink">
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <span className="whitespace-nowrap font-mono text-body-sm font-bold text-ink">
                   {port.code}
                 </span>
                 <Badge
@@ -89,35 +89,51 @@ export function HubChargerMatrix({
               <p className="mt-2 font-mono text-title font-extrabold text-ink">
                 {port.kw.toFixed(1)} kW
               </p>
-              <div className="mt-2">
+              <div className="mt-2 flex min-w-0">
                 {port.status === 'CHARGING' ? (
-                  <StatusPill tone="ok" icon={<BoltIcon size={11} />}>
-                    Charging ({port.soc}%)
+                  <StatusPill
+                    tone="ok"
+                    icon={<BoltIcon size={11} />}
+                    title={`Charging (${port.soc}%)`}
+                    className="max-w-full overflow-hidden"
+                  >
+                    <span className="truncate">Charging ({port.soc}%)</span>
                   </StatusPill>
                 ) : port.status === 'THROTTLED' ? (
                   <StatusPill
                     tone="warn"
                     icon={<AlertTriangleIcon size={11} />}
+                    title="DLB Throttled"
+                    className="max-w-full overflow-hidden"
                   >
-                    DLB Throttled
+                    <span className="truncate">DLB Throttled</span>
                   </StatusPill>
                 ) : isFault ? (
                   <StatusPill
                     tone="danger"
                     icon={<ShieldAlertIcon size={11} />}
+                    title="ERR_GROUND_FAULT"
+                    className="max-w-full overflow-hidden"
                   >
-                    ERR_GROUND_FAULT
+                    <span className="truncate">ERR_GROUND_FAULT</span>
                   </StatusPill>
                 ) : isIso ? (
-                  <StatusPill tone="warn" icon={<ClockIcon size={11} />}>
-                    OUT_OF_SERVICE
+                  <StatusPill
+                    tone="warn"
+                    icon={<ClockIcon size={11} />}
+                    title="OUT_OF_SERVICE"
+                    className="max-w-full overflow-hidden"
+                  >
+                    <span className="truncate">OUT_OF_SERVICE</span>
                   </StatusPill>
                 ) : (
                   <StatusPill
                     tone="neutral"
                     icon={<CheckCircleIcon size={11} />}
+                    title="Idle Ready"
+                    className="max-w-full overflow-hidden"
                   >
-                    Idle Ready
+                    <span className="truncate">Idle Ready</span>
                   </StatusPill>
                 )}
               </div>
