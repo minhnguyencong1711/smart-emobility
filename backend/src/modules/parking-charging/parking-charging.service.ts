@@ -34,6 +34,45 @@ export class ParkingChargingService {
     return session ? toSessionDto(session) : null;
   }
 
+  private async promoteReservedBayToOccupied(
+    tx: {
+      mobilityHub: {
+        findUnique: (args: { where: { id: string } }) => Promise<{
+          id: string;
+          coreBaysTotal: number;
+          coreBaysOccupied: number;
+          bufferBaysTotal: number;
+          bufferBaysOccupied: number;
+          reservedInboundBays: number;
+        } | null>;
+        update: (args: {
+          where: { id: string };
+          data: {
+            coreBaysOccupied?: number;
+            bufferBaysOccupied?: number;
+            reservedInboundBays?: number;
+          };
+        }) => Promise<unknown>;
+      };
+    },
+    hubId: string,
+  ) {
+    const hub = await tx.mobilityHub.findUnique({ where: { id: hubId } });
+    if (!hub) return;
+
+    const freeCore = hub.coreBaysTotal - hub.coreBaysOccupied;
+    const incCore = freeCore > 0 ? 1 : 0;
+    const incBuf = freeCore === 0 ? 1 : 0;
+    await tx.mobilityHub.update({
+      where: { id: hub.id },
+      data: {
+        coreBaysOccupied: hub.coreBaysOccupied + incCore,
+        bufferBaysOccupied: hub.bufferBaysOccupied + incBuf,
+        reservedInboundBays: Math.max(0, (hub.reservedInboundBays ?? 0) - 1),
+      },
+    });
+  }
+
   async reserveBay(userId: string, dto: ReserveParkingDto) {
     return this.repo.runTransaction(async (tx) => {
       const active = await tx.parkingChargingSession.findFirst({
@@ -45,24 +84,37 @@ export class ParkingChargingService {
         );
       }
 
+      const bayCode = `BAY-${dto.bayCode}`;
+      const bayConflict = await tx.parkingChargingSession.findFirst({
+        where: {
+          hubId: dto.hubId,
+          bayCode,
+          parkingStatus: { in: ['RESERVED', 'CHECKED_IN'] },
+        },
+      });
+      if (bayConflict) {
+        throw new ConflictException(
+          `Bay ${bayCode} is already reserved or occupied. Please choose another bay.`,
+        );
+      }
+
       const hub = await tx.mobilityHub.findUnique({ where: { id: dto.hubId } });
       if (!hub) throw new NotFoundException('Selected hub was not found.');
 
       const freeCore = hub.coreBaysTotal - hub.coreBaysOccupied;
       const freeBuf = hub.bufferBaysTotal - hub.bufferBaysOccupied;
-      if (freeCore + freeBuf <= 0) {
+      const availableBays =
+        freeCore + freeBuf - (hub.reservedInboundBays ?? 0);
+      if (availableBays <= 0) {
         throw new BadRequestException(
-          `${hub.shortName} has reached full bay saturation (0 free bays).`,
+          `${hub.shortName} has reached full bay saturation (0 unreserved bays).`,
         );
       }
 
-      const incCore = freeCore > 0 ? 1 : 0;
-      const incBuf = freeCore === 0 ? 1 : 0;
       await tx.mobilityHub.update({
         where: { id: hub.id },
         data: {
-          coreBaysOccupied: hub.coreBaysOccupied + incCore,
-          bufferBaysOccupied: hub.bufferBaysOccupied + incBuf,
+          reservedInboundBays: (hub.reservedInboundBays ?? 0) + 1,
         },
       });
 
@@ -72,7 +124,7 @@ export class ParkingChargingService {
           reservationId: `PRK-2026-${Math.floor(100 + Math.random() * 899)}`,
           userId,
           hubId: dto.hubId,
-          bayCode: `BAY-${dto.bayCode}`,
+          bayCode,
           floor: dto.floor,
           vehicleModel: dto.vehicleModel,
           plateNumber: dto.plateNumber,
@@ -104,7 +156,14 @@ export class ParkingChargingService {
       if (hub) {
         await tx.mobilityHub.update({
           where: { id: hub.id },
-          data: { coreBaysOccupied: Math.max(0, hub.coreBaysOccupied - 1) },
+          data: session.checkedIn
+            ? { coreBaysOccupied: Math.max(0, hub.coreBaysOccupied - 1) }
+            : {
+                reservedInboundBays: Math.max(
+                  0,
+                  (hub.reservedInboundBays ?? 0) - 1,
+                ),
+              },
         });
       }
 
@@ -121,14 +180,31 @@ export class ParkingChargingService {
     if (!session) {
       throw new NotFoundException('No active parking reservation to check in.');
     }
+    if (session.checkedIn || session.parkingStatus === 'CHECKED_IN') {
+      throw new ConflictException(
+        `e-Pass ${session.ePassCode} has already been used to check in.`,
+      );
+    }
     await this.gatePort.openGate(session.hubId, session.ePassCode);
 
     return this.repo.runTransaction(async (tx) => {
-      const updated = await tx.parkingChargingSession.update({
-        where: { id: session.id },
+      const claimed = await tx.parkingChargingSession.updateMany({
+        where: { id: session.id, checkedIn: false },
         data: { checkedIn: true, parkingStatus: 'CHECKED_IN' },
       });
-      return toSessionDto(updated);
+      if (claimed.count === 0) {
+        throw new ConflictException(
+          `e-Pass ${session.ePassCode} has already been used to check in.`,
+        );
+      }
+
+      await this.promoteReservedBayToOccupied(tx, session.hubId);
+
+      return toSessionDto({
+        ...session,
+        checkedIn: true,
+        parkingStatus: 'CHECKED_IN',
+      });
     });
   }
 
@@ -170,6 +246,10 @@ export class ParkingChargingService {
           where: { id: port.id },
           data: { status: 'CHARGING', currentPowerKw: kw },
         });
+      }
+
+      if (!session.checkedIn) {
+        await this.promoteReservedBayToOccupied(tx, session.hubId);
       }
 
       const updated = await tx.parkingChargingSession.update({
@@ -344,7 +424,14 @@ export class ParkingChargingService {
       if (hub) {
         await tx.mobilityHub.update({
           where: { id: hub.id },
-          data: { coreBaysOccupied: Math.max(0, hub.coreBaysOccupied - 1) },
+          data: session.checkedIn
+            ? { coreBaysOccupied: Math.max(0, hub.coreBaysOccupied - 1) }
+            : {
+                reservedInboundBays: Math.max(
+                  0,
+                  (hub.reservedInboundBays ?? 0) - 1,
+                ),
+              },
         });
       }
       const updated = await tx.parkingChargingSession.update({

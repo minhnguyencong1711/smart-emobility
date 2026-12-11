@@ -148,22 +148,60 @@ export class RentalsService {
 
   async expireHold(userId: string) {
     return this.rentalsRepository.runTransaction(async (tx) => {
+      await this.rentalsRepository.lockUserForRental(tx, userId);
+
       const rental = await tx.vehicleRental.findFirst({
         where: { userId, status: 'CONFIRMED' },
         orderBy: { createdAt: 'desc' },
       });
       if (!rental) return null;
+
+      const claimed = await tx.vehicleRental.updateMany({
+        where: { id: rental.id, status: 'CONFIRMED' },
+        data: { status: 'EXPIRED' },
+      });
+      if (claimed.count === 0) return null;
+
       await this.rentalsRepository.releaseVehicleBackToHub(
         tx,
         rental.vehicleId,
         rental.originHubId,
       );
-      const updated = await tx.vehicleRental.update({
-        where: { id: rental.id },
-        data: { status: 'EXPIRED' },
-      });
-      return toHoldDto(updated);
+      return toHoldDto({ ...rental, status: 'EXPIRED' });
     });
+  }
+
+  async expireOverdueReservations(
+    now = new Date(),
+  ): Promise<{ expiredCount: number }> {
+    const overdue = await this.rentalsRepository.findOverdueConfirmedRentals(
+      now,
+    );
+    let expiredCount = 0;
+
+    for (const item of overdue) {
+      await this.rentalsRepository.runTransaction(async (tx) => {
+        await this.rentalsRepository.lockUserForRental(tx, item.userId);
+        const claimed = await tx.vehicleRental.updateMany({
+          where: {
+            id: item.id,
+            status: 'CONFIRMED',
+            deadlineAt: { lte: now },
+          },
+          data: { status: 'EXPIRED' },
+        });
+        if (claimed.count > 0) {
+          await this.rentalsRepository.releaseVehicleBackToHub(
+            tx,
+            item.vehicleId,
+            item.originHubId,
+          );
+          expiredCount += 1;
+        }
+      });
+    }
+
+    return { expiredCount };
   }
 
   async unlockVehicle(userId: string) {
@@ -260,9 +298,11 @@ export class RentalsService {
 
       const freeCore = destHub.coreBaysTotal - destHub.coreBaysOccupied;
       const freeBuffer = destHub.bufferBaysTotal - destHub.bufferBaysOccupied;
-      if (freeCore + freeBuffer <= 0) {
+      const availableBays =
+        freeCore + freeBuffer - (destHub.reservedInboundBays ?? 0);
+      if (availableBays <= 0) {
         throw new BadRequestException(
-          `${destHub.shortName} currently has 0 free bays. Choose an alternative hub or request field assistance.`,
+          `${destHub.shortName} currently has 0 unreserved free bays. Choose an alternative hub or request field assistance.`,
         );
       }
 
