@@ -1,4 +1,4 @@
-import { ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 
 import type { IBarrierGatePort } from '../../infrastructure/adapters/hardware.ports';
 import { RentalsRepository } from './rentals.repository';
@@ -10,6 +10,7 @@ describe('RentalsService', () => {
       findFirst: jest.Mock;
       create: jest.Mock;
       update: jest.Mock;
+      updateMany: jest.Mock;
     };
     sharedVehicle: { update: jest.Mock; updateMany: jest.Mock };
     mobilityHub: { findUnique: jest.Mock; update: jest.Mock };
@@ -25,6 +26,7 @@ describe('RentalsService', () => {
         findFirst: jest.fn(),
         create: jest.fn(),
         update: jest.fn(),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
       sharedVehicle: {
         update: jest.fn(),
@@ -38,6 +40,7 @@ describe('RentalsService', () => {
       runTransaction: jest.fn((fn) => fn(mockTx as never)),
       lockUserForRental: jest.fn().mockResolvedValue(undefined),
       findActiveRentalByUser: jest.fn(),
+      findOverdueConfirmedRentals: jest.fn().mockResolvedValue([]),
       findRentalHistoryByUser: jest.fn(),
       findAllActiveFleetRentals: jest.fn(),
       getPolicyConfig: jest.fn().mockResolvedValue({
@@ -184,5 +187,70 @@ describe('RentalsService', () => {
       }),
     );
     expect(mockTx.incident.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects returnVehicle when destination hub free bays are exhausted by reservedInboundBays', async () => {
+    mockTx.vehicleRental.findFirst.mockResolvedValue({
+      id: 'rnt-active',
+      reservationCode: 'RES-90002',
+      tripCode: 'T-2409',
+      vehicleId: 'veh-102',
+      originHubId: 'hub-hcmut-2',
+      status: 'ACTIVE_TRIP',
+      vehicle: {
+        id: 'veh-102',
+        code: 'EV-102',
+        model: 'VinFast Klara S Campus E-Bike',
+        batterySoC: 85,
+        ratePerMinVnd: 1500,
+      },
+    });
+    mockTx.mobilityHub.findUnique.mockResolvedValue({
+      id: 'hub-hcmut-2',
+      shortName: 'HCMUT Campus 2',
+      coreBaysTotal: 50,
+      coreBaysOccupied: 48,
+      bufferBaysTotal: 5,
+      bufferBaysOccupied: 5,
+      reservedInboundBays: 2,
+    });
+
+    await expect(
+      service.returnVehicle('usr-sv-01', {
+        destinationHubId: 'hub-hcmut-2',
+        hasFault: false,
+      }),
+    ).rejects.toThrow(BadRequestException);
+    expect(mockTx.vehicleRental.update).not.toHaveBeenCalled();
+  });
+
+  it('expireOverdueReservations expires overdue CONFIRMED holds and skips already-unlocked ACTIVE_TRIP rentals', async () => {
+    repo.findOverdueConfirmedRentals.mockResolvedValue([
+      {
+        id: 'rnt-overdue-1',
+        userId: 'usr-sv-01',
+        vehicleId: 'veh-102',
+        originHubId: 'hub-hcmut-2',
+      },
+      {
+        id: 'rnt-raced-2',
+        userId: 'usr-sv-02',
+        vehicleId: 'veh-304',
+        originHubId: 'hub-hcmut-2',
+      },
+    ]);
+    mockTx.vehicleRental.updateMany
+      .mockResolvedValueOnce({ count: 1 })
+      .mockResolvedValueOnce({ count: 0 });
+
+    const result = await service.expireOverdueReservations(new Date());
+
+    expect(result).toEqual({ expiredCount: 1 });
+    expect(repo.releaseVehicleBackToHub).toHaveBeenCalledTimes(1);
+    expect(repo.releaseVehicleBackToHub).toHaveBeenCalledWith(
+      mockTx,
+      'veh-102',
+      'hub-hcmut-2',
+    );
   });
 });

@@ -27,6 +27,21 @@ export class RentalsRepository {
     });
   }
 
+  findOverdueConfirmedRentals(now: Date) {
+    return this.prisma.vehicleRental.findMany({
+      where: {
+        status: 'CONFIRMED',
+        deadlineAt: { lte: now },
+      },
+      select: {
+        id: true,
+        userId: true,
+        vehicleId: true,
+        originHubId: true,
+      },
+    });
+  }
+
   findRentalHistoryByUser(userId: string) {
     return this.prisma.vehicleRental.findMany({
       where: { userId, status: 'RETURNED' },
