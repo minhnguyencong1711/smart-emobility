@@ -133,6 +133,7 @@ export type MobilityState = FleetSlice &
   OperationsSlice &
   SimulationSlice & {
     backendMode: 'online' | 'offline';
+    lastSuccessfulSyncAt: number | null;
     hydrateFromBackend: () => Promise<void>;
     resetDemoState: () => void;
   };

@@ -105,9 +105,15 @@ Run `yarn dev --port 3000`, open `http://localhost:3000`, and test these 6 end-t
 3. Sign out and log in as Field Crew (`crew@vnuhcm.edu.vn` / `crew123`) → lands on **Work Ticket Tracking** (`ORD-6767`) → test Scanned Vehicle List pagination (`1–5 of 10`), click **Scan All EV to Close Ticket** → **Close Work Ticket**.
 
 ### Flow 6 — What-if Simulation to Operational Dispatch
-1. Log in as Operator (`operator@hcmut.edu.vn`) → open `/operator/simulation` → apply preset (`Monday Morning Peak`), set the demand surge window in ICT, select where demand changes apply, and adjust deltas, review the simulation window (including two hours of follow-up), and click **Run Simulation →** (`/operator/simulation/$id`).
-2. Inspect the sample shortage windows and baseline-versus-scenario counts by hub. Open **View Recommendations** and choose **Review in Smart Charging** or **Review in Fleet Redistribution**.
-3. Check the proposal against the current operational state in Module 4 and confirm there if appropriate.
+
+1. Log in as an Operator and open `/operator/simulation`. **Sample data** is selected by default. To use synchronized Hub inventory, charging points, and policy, select **Live snapshot**.
+2. Choose a preset or configure the Hubs, demand window, demand changes, and disruptions. Choose **Review Scenario**, then **Run Simulation**.
+3. Open **View Results Comparison** from the progress screen. Compare the baseline and scenario using the KPI cards, heatmap, shortage chart, and Hub impact table. Reload the result URL to reopen the saved run in the same browser.
+4. Open **View Recommendations**. Available charging and transfer proposals can be reviewed in **Smart Charging** or **Fleet Redistribution**. Module 4 checks current operational conditions before the Operator confirms any action.
+
+Both passes start from the same isolated snapshot and run in 15-minute steps, including two hours of follow-up after the demand window. The illustrative demand profile varies by Hub, request type, and ICT time band. At Metro, the sample baseline generates 20 parking requests from 07:00 to 09:00. Applying **Parking Demand +50%** to Metro produces 30 requests in the scenario. Actual shortages depend on available capacity at each step.
+
+The browser runs the simulation and retains up to 20 results locally. For a frontend-only demo, leave port 4179 unused and start Vite with `VITE_API_BASE_URL=http://127.0.0.1:4179/api/v1 npm run dev` to enable the demo sign-in fallback.
 
 ---
 

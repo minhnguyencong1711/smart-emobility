@@ -1,5 +1,7 @@
 import type { SimulationRecommendation } from '@/types';
 
+import { getSimulationRun } from './~simulation/simulation-runs';
+
 type SimulationReviewSearch = {
   simulationId?: string;
   recommendationId?: string;
@@ -36,29 +38,14 @@ function readStoredReviews(): StoredReview[] {
   }
 }
 
-export function rememberSimulationReview(
-  simulationId: string,
-  recommendation: SimulationRecommendation,
-) {
-  try {
-    const previous = readStoredReviews().filter(
-      (item) =>
-        item?.simulationId !== simulationId ||
-        item.recommendation?.id !== recommendation.id,
-    );
-    localStorage.setItem(
-      REVIEW_STORAGE_KEY,
-      JSON.stringify(
-        [{ simulationId, recommendation }, ...previous].slice(0, 20),
-      ),
-    );
-  } catch {
-    // Review remains available in the originating tab's in-memory store.
-  }
-}
-
 export function getStoredSimulationReview(search: SimulationReviewSearch) {
   if (!search.simulationId || !search.recommendationId) return undefined;
+  const run = getSimulationRun(search.simulationId);
+  if (run?.status === 'COMPLETED') {
+    return run.analysis.recommendations.find(
+      ({ id }) => id === search.recommendationId,
+    );
+  }
   return readStoredReviews().find(
     (item) =>
       item?.simulationId === search.simulationId &&

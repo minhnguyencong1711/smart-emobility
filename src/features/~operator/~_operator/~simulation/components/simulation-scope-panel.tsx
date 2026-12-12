@@ -1,4 +1,3 @@
-import { RefreshIcon } from '@/components/icons';
 import { Badge, Button, Callout, Card, CardRow, Modal } from '@/components/ui';
 import type {
   MobilityHub,
@@ -26,11 +25,9 @@ type SimulationScopePanelProps = {
   selectedHubIds: string[];
   disruptions: SimulationDisruption[];
   hasInvalidDisruptions: boolean;
-  staleDataDemo: boolean;
+  busy: boolean;
   reviewModalOpen: boolean;
   onToggleHub: (id: string) => void;
-  onToggleStaleData: () => void;
-  onRefreshSampleData: () => void;
   onOpenReviewModal: () => void;
   onCloseReviewModal: () => void;
   onLaunchSandbox: () => void;
@@ -46,7 +43,6 @@ export function SimulationScopePanel(props: SimulationScopePanelProps) {
     chargingDelta,
     parkingDelta,
     selectedHubIds,
-    staleDataDemo,
     reviewModalOpen,
   } = props;
 
@@ -66,14 +62,6 @@ export function SimulationScopePanel(props: SimulationScopePanelProps) {
               {hubs.length})
             </p>
           </div>
-
-          {staleDataDemo ? (
-            <Callout
-              tone="warn"
-              title="Snapshot Older Than 15 Minutes"
-              description="Click Refresh Baseline Snapshot to capture latest hub occupancy before running the simulation."
-            />
-          ) : null}
 
           <div className="space-y-2">
             {hubs.map((hub) => {
@@ -117,26 +105,9 @@ export function SimulationScopePanel(props: SimulationScopePanelProps) {
                       </p>
                     </div>
                   </div>
-                  <Badge tone={staleDataDemo ? 'warn' : 'eco'}>
-                    {staleDataDemo ? 'Stale Snapshot' : 'Data Available'}
-                  </Badge>
                 </button>
               );
             })}
-          </div>
-
-          <div className="flex items-center gap-2">
-            <Button size="sm" variant="ghost" onClick={props.onToggleStaleData}>
-              Simulate Stale Snapshot
-            </Button>
-            <Button
-              size="sm"
-              variant="secondary"
-              leadingIcon={<RefreshIcon size={13} />}
-              onClick={props.onRefreshSampleData}
-            >
-              Refresh Baseline Snapshot
-            </Button>
           </div>
 
           <div className="rounded-md border border-line bg-surface-2 p-3">
@@ -265,6 +236,7 @@ export function SimulationScopePanel(props: SimulationScopePanelProps) {
             <Button
               variant="primary"
               disabled={
+                props.busy ||
                 !simulationWindow ||
                 props.demandHubs.length === 0 ||
                 props.hasInvalidDisruptions ||
@@ -272,7 +244,7 @@ export function SimulationScopePanel(props: SimulationScopePanelProps) {
               }
               onClick={props.onLaunchSandbox}
             >
-              Run Simulation →
+              {props.busy ? 'Preparing simulation…' : 'Run Simulation →'}
             </Button>
           </div>
         </div>

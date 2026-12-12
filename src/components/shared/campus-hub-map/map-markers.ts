@@ -150,10 +150,12 @@ function buildCardBodyHtml(params: {
   const occBays = hub.coreBaysOccupied + hub.bufferBaysOccupied;
 
   if (resolvedVariant === 'heatmap' && hm) {
+    const percent = (value: number | null) =>
+      value === null ? 'No data' : `${value}%`;
     const isOutside = hm.severity === 'OUTSIDE';
     const subText = isOutside
       ? 'Not selected'
-      : `Parking ${hm.parkingPct}% · Charging ${hm.chargingPct}%`;
+      : `Parking ${percent(hm.parkingPct)} · Charging ${percent(hm.chargingPct)}`;
     const noteColor =
       hm.severity === 'CRITICAL'
         ? '#b91c1c'
