@@ -11,9 +11,11 @@ export function SimulationStepBar({
   activeView,
   allowNavigate = false,
   onSelectView,
+  maxView = 3,
 }: {
   activeView: number;
   allowNavigate?: boolean;
+  maxView?: number;
   onSelectView?: (idx: 1 | 2 | 3) => void;
 }) {
   return (
@@ -21,12 +23,13 @@ export function SimulationStepBar({
       <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
         {SIM_STEPS.map((st, idx) => {
           const active = activeView === idx;
-          const clickable = allowNavigate && idx >= 1;
+          const clickable = allowNavigate && idx >= 1 && idx <= maxView;
           return (
             <button
               key={st.id}
               type="button"
               disabled={!clickable}
+              aria-current={active ? 'step' : undefined}
               onClick={() => clickable && onSelectView?.(idx as 1 | 2 | 3)}
               className={cn(
                 'flex items-center gap-2 border-b-2 py-3 text-left text-caption font-semibold transition-colors',

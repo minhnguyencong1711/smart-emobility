@@ -105,9 +105,24 @@ Run `yarn dev --port 3000`, open `http://localhost:3000`, and test these 6 end-t
 3. Sign out and log in as Field Crew (`crew@vnuhcm.edu.vn` / `crew123`) → lands on **Work Ticket Tracking** (`ORD-6767`) → test Scanned Vehicle List pagination (`1–5 of 10`), click **Scan All EV to Close Ticket** → **Close Work Ticket**.
 
 ### Flow 6 — What-if Simulation to Operational Dispatch
-1. Log in as Operator (`operator@hcmut.edu.vn`) → open `/operator/simulation` → apply preset (`Monday Morning Peak`), set the demand surge window in ICT, select where demand changes apply, and adjust deltas, review the simulation window (including two hours of follow-up), and click **Run Simulation →** (`/operator/simulation/$id`).
-2. Inspect the sample shortage windows and baseline-versus-scenario counts by hub. Open **View Recommendations** and choose **Review in Smart Charging** or **Review in Fleet Redistribution**.
-3. Check the proposal against the current operational state in Module 4 and confirm there if appropriate.
+
+1. Log in as Operator and open `/operator/simulation`. **Sample data** is selected by default for a repeatable demonstration, even when the backend is online. Choose **Live snapshot** to use the synchronized Hub inventory, charging points and policy.
+2. Select **Vehicle Buildup at Metro**, review the configuration and run it. Compare the Hub table and map with the baseline. Metro starts with zero ready vehicles. Reload the result URL to verify it opens the same run.
+3. Open **View Recommendations**. If a transfer is available, review it in **Fleet Redistribution**, where Module 4 checks current vehicle availability and receiving bays.
+4. Run **Storms / Flooding** and set **Ports to take offline** at Suoi Tien Metro Station to 11 in sample mode. The charging capacity changes from 11 ports to 0. Compare charging utilization and average wait with the baseline.
+
+Module 5 computes both passes on an isolated snapshot in the browser. It stores up to 20 versioned runs in browser storage. The synchronized backend is a source for the **Live snapshot** mode. Simulation results are persisted per browser. Each run uses 15-minute steps and continues for two hours after the demand window. Demand is illustrative and varies by Hub and ICT time band: morning peak (07:00–09:00), evening peak (16:00–20:00), and regular hours. Rates are in `simulation-engine.ts`. Session durations are sample assumptions.
+
+For a local frontend-only demo with no server on port 4000, start Vite with `VITE_API_BASE_URL=http://127.0.0.1:4179/api/v1 npm run dev` and leave port 4179 unused. This lets the public demo credentials use the app’s network-failure fallback.
+
+Run the Module 5 fixtures with Node 22.6 or newer.
+
+```sh
+node --experimental-strip-types --test tests/module5-simulation.test.mjs
+npm run check-types
+npm run build
+```
+
 
 ---
 

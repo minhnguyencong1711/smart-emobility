@@ -2,8 +2,8 @@ import type { MobilityHub } from '@/types';
 
 export type HeatmapHubMetric = {
   occupancyPct: number;
-  parkingPct: number;
-  chargingPct: number;
+  parkingPct: number | null;
+  chargingPct: number | null;
   unservedTrips: number;
   severity: 'CRITICAL' | 'WARNING' | 'NORMAL' | 'OUTSIDE';
   note: string;

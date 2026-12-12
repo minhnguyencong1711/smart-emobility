@@ -47,6 +47,7 @@ export const useMobilityStore = create<MobilityState>((set, get, api) => ({
   ...createSimulationSlice(set, get, api),
 
   backendMode: 'offline',
+  lastSuccessfulSyncAt: null,
 
   hydrateFromBackend: async () => {
     try {
@@ -129,7 +130,7 @@ export const useMobilityStore = create<MobilityState>((set, get, api) => ({
         patch.activeVehicleHold = null;
       }
 
-      set(patch);
+      set({ ...patch, lastSuccessfulSyncAt: Date.now() });
     } catch {
       // Preserve offline seed/in-memory behavior when BE is not running
     }
@@ -138,6 +139,7 @@ export const useMobilityStore = create<MobilityState>((set, get, api) => ({
   resetDemoState: () => {
     persistRedistributionOrders(null);
     set({
+      lastSuccessfulSyncAt: null,
       policyConfig: DEFAULT_POLICY_CONFIG,
       hubs: INITIAL_HUBS,
       sharedVehicles: INITIAL_SHARED_VEHICLES,

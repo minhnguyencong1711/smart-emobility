@@ -1,18 +1,22 @@
 import { Link } from '@tanstack/react-router';
 
 import { Badge, Button, Callout, Card, CardRow, Modal } from '@/components/ui';
-import type { SimulationRecommendation, SimulationScenario } from '@/types';
-
-import { rememberSimulationReview } from '../../simulation-review';
+import type { SimulationRecommendation } from '@/types';
 
 export function SimulationAdvisoryView({
-  sim,
+  simulationId,
+  recommendations,
+  parkingAdvice,
+  hasImpacts,
   selectedRec,
   onBackToResults,
   onSelectRec,
   onCloseModal,
 }: {
-  sim: SimulationScenario;
+  simulationId: string;
+  recommendations: SimulationRecommendation[];
+  parkingAdvice: string[];
+  hasImpacts: boolean;
   selectedRec: SimulationRecommendation | null;
   onBackToResults: () => void;
   onSelectRec: (rec: SimulationRecommendation) => void;
@@ -30,24 +34,19 @@ export function SimulationAdvisoryView({
           </Button>
         </div>
 
-        <p className="text-caption text-ink-2">
-          {sim.vehicleConcentration
-            ? 'Proposals based on the vehicle concentration model and sample trips.'
-            : 'Demo recommendations for the monitored hubs.'}
-        </p>
-        {sim.recommendations.length === 0 && (
+        {recommendations.length === 0 && parkingAdvice.length === 0 && (
           <Callout
             tone="info"
             title="No recommendation available"
             description={
-              sim.vehicleConcentration
-                ? 'The model found no transfer with both a vehicle surplus and receiving capacity.'
-                : 'The demo has no coordination proposal for this scope.'
+              hasImpacts
+                ? 'No feasible proposal was found within the selected scope and time window.'
+                : 'No significant impact was detected.'
             }
           />
         )}
         <div className="space-y-3">
-          {sim.recommendations.map((rec) => (
+          {recommendations.map((rec) => (
             <Card key={rec.id} padding="md">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="max-w-3xl space-y-1">
@@ -65,10 +64,7 @@ export function SimulationAdvisoryView({
                   <Button
                     size="sm"
                     variant="primary"
-                    onClick={() => {
-                      rememberSimulationReview(sim.id, rec);
-                      onSelectRec(rec);
-                    }}
+                    onClick={() => onSelectRec(rec)}
                   >
                     Review Recommendation →
                   </Button>
@@ -77,27 +73,15 @@ export function SimulationAdvisoryView({
             </Card>
           ))}
 
-          {!sim.vehicleConcentration &&
-            sim.selectedHubIds.includes('hub-suoi-tien') &&
-            sim.selectedHubIds.includes('hub-dorm-a') && (
-              <Card padding="md">
-                <div className="flex flex-wrap items-center justify-between gap-4">
-                  <div className="max-w-3xl space-y-1">
-                    <p className="text-label font-bold uppercase tracking-wider text-ink-3">
-                      PARKING GUIDANCE
-                    </p>
-                    <h3 className="text-body-lg font-extrabold text-ink">
-                      Guide new parking requests to Dormitory Zone A
-                    </h3>
-                    <p className="text-body-sm text-ink-2">
-                      During 08:00–10:00, suggest Zone A instead of Metro after
-                      a live capacity check. Keep confirmed bookings unchanged.
-                    </p>
-                  </div>
-                  <Badge tone="neutral">Advisor Only</Badge>
-                </div>
-              </Card>
-            )}
+          {parkingAdvice.map((advice) => (
+            <Card key={advice} padding="md">
+              <Badge tone="neutral">Advisory only</Badge>
+              <h3 className="text-body-lg font-bold">
+                Alternative parking Hub
+              </h3>
+              <p>{advice}</p>
+            </Card>
+          ))}
         </div>
       </div>
 
@@ -157,7 +141,7 @@ export function SimulationAdvisoryView({
                 target="_blank"
                 rel="noopener noreferrer"
                 search={{
-                  simulationId: sim.id,
+                  simulationId: simulationId,
                   recommendationId: selectedRec.id,
                 }}
               >

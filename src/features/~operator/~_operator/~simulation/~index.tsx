@@ -1,7 +1,12 @@
-import { createFileRoute, useNavigate } from '@tanstack/react-router';
+import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 
 import { PageHeader } from '@/components/ui';
+import {
+  DEFAULT_POLICY_CONFIG,
+  INITIAL_CHARGING_POINTS,
+  INITIAL_HUBS,
+} from '@/data';
 import { useMobilityStore, useToastStore } from '@/stores';
 import type { SimulationScenario, SimulationScenarioType } from '@/types';
 
@@ -14,15 +19,16 @@ import {
   validateDisruptions,
   type DisruptionDraft,
 } from './disruption-config';
+import { analyzeSimulation, simulate } from './simulation-engine';
 import {
-  FOLLOW_UP_MINUTES,
+  getSimulationRun,
+  listSimulationRuns,
+  saveSimulationRun,
+} from './simulation-runs';
+import {
   getSimulationWindow,
   SIMULATION_STEP_MINUTES,
 } from './simulation-window';
-import {
-  recommendVehicleRebalance,
-  simulateVehicleConcentration,
-} from './vehicle-concentration';
 
 export const Route = createFileRoute('/operator/_operator/simulation/')({
   validateSearch: (search: Record<string, unknown>): { edit?: string } =>
@@ -35,12 +41,33 @@ function SimulationConfigRoute() {
   const previous = useMobilityStore((state) =>
     state.simulations.find((scenario) => scenario.id === edit),
   );
-  return <SimulationConfigPage key={edit} previous={previous} />;
+  const run = edit ? getSimulationRun(edit) : undefined;
+  return (
+    <SimulationConfigPage
+      key={edit}
+      previous={run?.config ?? previous}
+      scenarioId={run?.scenarioId}
+      initialSource={run?.snapshot.source}
+    />
+  );
 }
 
-function SimulationConfigPage({ previous }: { previous?: SimulationScenario }) {
+function SimulationConfigPage({
+  previous,
+  scenarioId,
+  initialSource = 'sample',
+}: {
+  previous?: SimulationScenario;
+  scenarioId?: string;
+  initialSource?: 'live' | 'sample';
+}) {
   const navigate = useNavigate();
-  const { hubs, policyConfig, createSimulationScenario } = useMobilityStore();
+  const { hubs: currentHubs, policyConfig: currentPolicy } = useMobilityStore();
+  const [source, setSource] = useState(initialSource);
+  const sample = source === 'sample';
+  const [busy, setBusy] = useState(false);
+  const hubs = sample ? INITIAL_HUBS : currentHubs;
+  const policyConfig = sample ? DEFAULT_POLICY_CONFIG : currentPolicy;
   const pushToast = useToastStore((s) => s.pushToast);
 
   const [scenarioName, setScenarioName] = useState(
@@ -83,7 +110,6 @@ function SimulationConfigPage({ previous }: { previous?: SimulationScenario }) {
   const [selectedHubIds, setSelectedHubIds] = useState<string[]>(
     previous?.selectedHubIds ?? ['hub-suoi-tien', 'hub-dorm-a', 'hub-dorm-b'],
   );
-  const [staleDataDemo, setStaleDataDemo] = useState(false);
   const [reviewModalOpen, setReviewModalOpen] = useState(false);
 
   const [demandHubIds, setDemandHubIds] = useState<string[] | undefined>(
@@ -181,93 +207,138 @@ function SimulationConfigPage({ previous }: { previous?: SimulationScenario }) {
     }
   }
 
-  function handleLaunchSandbox() {
-    if (
-      !window ||
-      disruptionErrors.size > 0 ||
-      demandHubs.length === 0 ||
-      invalidConcentration
-    )
-      return;
-    if (selectedHubIds.length === 0) {
+  async function handleLaunchSandbox() {
+    const report = (description: string) =>
       pushToast({
         tone: 'warn',
-        title: 'Select at least 1 hub',
-        description: 'Choose one or more mobility hubs in Simulation Scope.',
+        title: 'Simulation could not start',
+        description,
       });
+    if (busy) return;
+    if (
+      !scenarioName.trim() ||
+      !window ||
+      invalidConcentration ||
+      [travelDelta, chargingDelta, parkingDelta].some(
+        (value) => !Number.isInteger(value) || value < 0 || value > 150,
+      ) ||
+      (concentration &&
+        (!Number.isInteger(returnSharePct) ||
+          returnSharePct < 0 ||
+          returnSharePct > 100))
+    ) {
+      report(
+        'Enter a scenario name, a valid demand window and valid percentages.',
+      );
       return;
     }
-
-    const id = `sim-${Date.now()}`;
-    const scenario: SimulationScenario = {
-      id,
-      name: scenarioName,
-      type: concentration ? 'VEHICLE_IMBALANCE' : scenarioType,
-      selectedHubIds,
-      demandHubIds,
-      chargingDelta,
-      parkingDelta,
-      disruptions,
-      disruptionImpacts: calculateDisruptionImpacts(disruptions, scopedHubs),
-      demandMultiplier: +(1 + travelDelta / 100).toFixed(2),
-      demandStartTime,
-      demandEndTime,
-      durationHours: window.durationMinutes / 60,
-      timeStepMins: SIMULATION_STEP_MINUTES,
-      status: 'RUNNING',
-      utilizationRatePct: 91.4,
-      avgWaitingTimeMins: 22,
-      recommendations: [
-        {
-          id: `rec-sc-${Date.now()}`,
-          title: 'Move 4 flexible charging sessions to 10:00–12:00',
-          targetType: 'SCHEDULING',
-          hubId: 'hub-suoi-tien',
-          proposedWindow: '10:00–12:00',
-          summary:
-            'At Suoi Tien Metro, shift these sessions from 08:00–10:00 to reduce peak congestion. Operations must verify booking constraints before applying.',
-          expectedWaitReductionPct: 24,
-        },
-        {
-          id: `rec-rd-${Date.now()}`,
-          title: 'Transfer 8 vehicles from Dormitory Zone B to Metro',
-          targetType: 'REDISTRIBUTION',
-          sourceHubId: 'hub-dorm-b',
-          destinationHubId: 'hub-suoi-tien',
-          vehicleCount: 8,
-          summary:
-            'Propose arrival before 08:00 to support the morning peak. Confirm eligible vehicles, transport time, and destination capacity in Fleet Redistribution.',
-          expectedWaitReductionPct: 34,
-        },
-      ],
-    };
-    if (concentration) {
-      const results = simulateVehicleConcentration({
-        hubs: scopedHubs,
-        configuration: concentration,
-        minutes: window.durationMinutes - FOLLOW_UP_MINUTES,
-        demandHubIds: demandHubs.map(({ id }) => id),
-        travelMultiplier: scenario.demandMultiplier,
-        disruptions,
-      });
-      scenario.vehicleConcentration = concentration;
-      scenario.vehicleConcentrationResults = results;
-      scenario.recommendations = recommendVehicleRebalance(
-        results,
-        scopedHubs,
-        concentration.hubId,
+    setBusy(true);
+    try {
+      let state = useMobilityStore.getState();
+      if (!sample && Date.now() - (state.lastSuccessfulSyncAt ?? 0) > 30_000) {
+        await state.hydrateFromBackend();
+        state = useMobilityStore.getState();
+      }
+      if (!sample && Date.now() - (state.lastSuccessfulSyncAt ?? 0) > 30_000) {
+        report(
+          'Live data is stale or unavailable. Retry or select Sample data.',
+        );
+        return;
+      }
+      const sourceHubs = (sample ? INITIAL_HUBS : state.hubs).filter((hub) =>
+        selectedHubIds.includes(hub.id),
       );
+      if (
+        !sourceHubs.length ||
+        sourceHubs.length !== selectedHubIds.length ||
+        !demandHubs.length ||
+        demandHubIds?.some((id) => !selectedHubIds.includes(id)) ||
+        validateDisruptions(disruptionDrafts, sourceHubs).size
+      ) {
+        report(
+          'Check the selected hubs, demand scope and disruption limits against the latest data.',
+        );
+        return;
+      }
+      const invalidHub = sourceHubs.find((hub) =>
+        [
+          hub.sharedEvsReady,
+          hub.coreBaysOccupied,
+          hub.coreBaysTotal,
+          hub.bufferBaysOccupied,
+          hub.bufferBaysTotal,
+          hub.reservedInboundBays,
+          hub.chargerPortsActive,
+          hub.gridMaxKw,
+        ].some((value) => !Number.isFinite(value) || value < 0),
+      );
+      if (invalidHub) {
+        report(
+          `Missing or invalid operational data for ${invalidHub.shortName}. Retry or select Sample data.`,
+        );
+        return;
+      }
+      const id = crypto.randomUUID();
+      const snapshot = structuredClone({
+        capturedAt: Date.now(),
+        source: sample ? ('sample' as const) : ('live' as const),
+        hubs: sourceHubs,
+        chargingPoints: (sample
+          ? INITIAL_CHARGING_POINTS
+          : state.chargingPoints
+        ).filter((point) => selectedHubIds.includes(point.hubId)),
+        policy: sample ? DEFAULT_POLICY_CONFIG : state.policyConfig,
+      });
+      const config: SimulationScenario = {
+        id,
+        name: scenarioName.trim(),
+        type: concentration ? 'VEHICLE_IMBALANCE' : scenarioType,
+        selectedHubIds,
+        demandHubIds,
+        chargingDelta,
+        parkingDelta,
+        disruptions,
+        disruptionImpacts: calculateDisruptionImpacts(disruptions, sourceHubs),
+        demandMultiplier: 1 + travelDelta / 100,
+        demandStartTime,
+        demandEndTime,
+        durationHours: window.durationMinutes / 60,
+        timeStepMins: SIMULATION_STEP_MINUTES,
+        status: 'DRAFT',
+        vehicleConcentration: concentration,
+        recommendations: [],
+      };
+      const run = {
+        version: 1 as const,
+        id,
+        scenarioId: scenarioId ?? crypto.randomUUID(),
+        snapshot,
+        config,
+      };
+      try {
+        const result = simulate(snapshot, config);
+        const analysis = analyzeSimulation(
+          snapshot,
+          result,
+          demandStartTime,
+          config.timeStepMins,
+        );
+        saveSimulationRun({ ...run, status: 'COMPLETED', result, analysis });
+      } catch (error) {
+        saveSimulationRun({
+          ...run,
+          status: 'FAILED',
+          reason: error instanceof Error ? error.message : 'Simulation failed.',
+        });
+      }
+      setReviewModalOpen(false);
+      void navigate({ to: '/operator/simulation/$id', params: { id } });
+    } finally {
+      setBusy(false);
     }
-    scenario.recommendations = scenario.recommendations.filter((rec) =>
-      rec.targetType === 'SCHEDULING'
-        ? selectedHubIds.includes(rec.hubId)
-        : selectedHubIds.includes(rec.sourceHubId) &&
-          selectedHubIds.includes(rec.destinationHubId),
-    );
-    createSimulationScenario(scenario);
-    setReviewModalOpen(false);
-    navigate({ to: '/operator/simulation/$id', params: { id } });
   }
+
+  const recentRuns = listSimulationRuns();
 
   return (
     <div className="flex flex-col">
@@ -281,6 +352,45 @@ function SimulationConfigPage({ previous }: { previous?: SimulationScenario }) {
         ]}
       />
       <SimulationStepBar activeView={0} />
+      <div className="flex flex-wrap items-center gap-3 px-5 pt-4">
+        <label className="text-body-sm">
+          Data source{' '}
+          <select
+            value={sample ? 'sample' : 'live'}
+            onChange={(event) =>
+              setSource(event.target.value === 'sample' ? 'sample' : 'live')
+            }
+          >
+            <option value="live">Live snapshot</option>
+            <option value="sample">Sample data</option>
+          </select>
+        </label>
+        {busy && <span role="status">Preparing simulation…</span>}
+        {recentRuns.length > 0 && (
+          <details className="text-body-sm">
+            <summary className="cursor-pointer font-semibold">
+              Recent runs
+            </summary>
+            <ul className="mt-2 space-y-1">
+              {recentRuns.map((run) => (
+                <li key={run.id}>
+                  <Link
+                    className="underline"
+                    to="/operator/simulation/$id"
+                    params={{ id: run.id }}
+                  >
+                    {run.config.name} ·{' '}
+                    {new Date(run.snapshot.capturedAt).toLocaleString('en-GB', {
+                      timeZone: 'Asia/Ho_Chi_Minh',
+                    })}{' '}
+                    ICT · {run.status}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </div>
       <div className="space-y-5 p-4 sm:px-6 sm:py-5 lg:px-7">
         <div className="grid items-start gap-5 xl:grid-cols-12">
           <SimulationConfigForm
@@ -328,18 +438,9 @@ function SimulationConfigPage({ previous }: { previous?: SimulationScenario }) {
             selectedHubIds={selectedHubIds}
             disruptions={disruptions}
             hasInvalidDisruptions={disruptionErrors.size > 0}
-            staleDataDemo={staleDataDemo}
+            busy={busy}
             reviewModalOpen={reviewModalOpen}
             onToggleHub={toggleHub}
-            onToggleStaleData={() => setStaleDataDemo((v) => !v)}
-            onRefreshSampleData={() => {
-              setStaleDataDemo(false);
-              pushToast({
-                tone: 'info',
-                title: 'Baseline snapshot refreshed',
-                description: 'Latest operational baseline captured.',
-              });
-            }}
             onOpenReviewModal={() => setReviewModalOpen(true)}
             onCloseReviewModal={() => setReviewModalOpen(false)}
             onLaunchSandbox={handleLaunchSandbox}
