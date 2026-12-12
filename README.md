@@ -106,23 +106,14 @@ Run `yarn dev --port 3000`, open `http://localhost:3000`, and test these 6 end-t
 
 ### Flow 6 — What-if Simulation to Operational Dispatch
 
-1. Log in as Operator and open `/operator/simulation`. **Sample data** is selected by default for a repeatable demonstration, even when the backend is online. Choose **Live snapshot** to use the synchronized Hub inventory, charging points and policy.
-2. Select **Vehicle Buildup at Metro**, review the configuration and run it. Compare the Hub table and map with the baseline. Metro starts with zero ready vehicles. Reload the result URL to verify it opens the same run.
-3. Open **View Recommendations**. If a transfer is available, review it in **Fleet Redistribution**, where Module 4 checks current vehicle availability and receiving bays.
-4. Run **Storms / Flooding** and set **Ports to take offline** at Suoi Tien Metro Station to 11 in sample mode. The charging capacity changes from 11 ports to 0. Compare charging utilization and average wait with the baseline.
+1. Log in as an Operator and open `/operator/simulation`. **Sample data** is selected by default. To use synchronized Hub inventory, charging points, and policy, select **Live snapshot**.
+2. Choose a preset or configure the Hubs, demand window, demand changes, and disruptions. Choose **Review Scenario**, then **Run Simulation**.
+3. Open **View Results Comparison** from the progress screen. Compare the baseline and scenario using the KPI cards, heatmap, shortage chart, and Hub impact table. Reload the result URL to reopen the saved run in the same browser.
+4. Open **View Recommendations**. Available charging and transfer proposals can be reviewed in **Smart Charging** or **Fleet Redistribution**. Module 4 checks current operational conditions before the Operator confirms any action.
 
-Module 5 computes both passes on an isolated snapshot in the browser. It stores up to 20 versioned runs in browser storage. The synchronized backend is a source for the **Live snapshot** mode. Simulation results are persisted per browser. Each run uses 15-minute steps and continues for two hours after the demand window. Demand is illustrative and varies by Hub and ICT time band: morning peak (07:00–09:00), evening peak (16:00–20:00), and regular hours. Rates are in `simulation-engine.ts`. Session durations are sample assumptions.
+Both passes start from the same isolated snapshot and run in 15-minute steps, including two hours of follow-up after the demand window. The illustrative demand profile varies by Hub, request type, and ICT time band. At Metro, the sample baseline generates 20 parking requests from 07:00 to 09:00. Applying **Parking Demand +50%** to Metro produces 30 requests in the scenario. Actual shortages depend on available capacity at each step.
 
-For a local frontend-only demo with no server on port 4000, start Vite with `VITE_API_BASE_URL=http://127.0.0.1:4179/api/v1 npm run dev` and leave port 4179 unused. This lets the public demo credentials use the app’s network-failure fallback.
-
-Run the Module 5 fixtures with Node 22.6 or newer.
-
-```sh
-node --experimental-strip-types --test tests/module5-simulation.test.mjs
-npm run check-types
-npm run build
-```
-
+The browser runs the simulation and retains up to 20 results locally. For a frontend-only demo, leave port 4179 unused and start Vite with `VITE_API_BASE_URL=http://127.0.0.1:4179/api/v1 npm run dev` to enable the demo sign-in fallback.
 
 ---
 
